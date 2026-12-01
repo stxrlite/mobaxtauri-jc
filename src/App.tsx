@@ -668,6 +668,7 @@ function App() {
                 )
               }
               onPaneSessionChange={setPaneSessionIds}
+              onNewSession={handleNewSession}
             />
             <HealthBar />
           </div>
