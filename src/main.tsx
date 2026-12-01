@@ -3,7 +3,10 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import DetachedTerminalView from './components/DetachedTerminalView';
 import { Provider } from './components/ui/provider';
+import { bootstrapAppearance } from './store/useAppearanceStore';
 import './index.css';
+
+bootstrapAppearance();
 
 // Pop-out windows load the same bundle with ?detached=<sessionId>.
 const detachedSessionId = new URLSearchParams(window.location.search).get('detached');

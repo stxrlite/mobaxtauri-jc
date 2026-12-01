@@ -3,57 +3,8 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
-
-:root {
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  height: 100vh;
-  width: 100vw;
-  background: var(--chakra-colors-bg-panel);
-}
-
-#root {
-  width: 100%;
-  height: 100%;
-}
-
-/* ── Xterm overrides ──────────────────────────────────────── */
-.xterm {
-  padding: 10px;
-}
-
-.xterm-viewport::-webkit-scrollbar {
-  width: 8px;
-}
-
-.xterm-viewport::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.xterm-viewport::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 4px;
-}
-
-.xterm-viewport::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.15);
-}
+@import './styles/tokens.css';
+@import './styles/base.css';
 
 /* ── Tab bar scrollbar ────────────────────────────────────── */
 .custom-scrollbar::-webkit-scrollbar {
@@ -75,12 +26,6 @@ body {
 
 .folder-animate {
   transition: all 0.2s ease-in-out;
-}
-
-/* Ensure icons align perfectly */
-svg {
-  display: inline-block;
-  vertical-align: middle;
 }
 
 /* ── Animations ───────────────────────────────────────────── */
@@ -105,10 +50,4 @@ svg {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* ── Selection styling ────────────────────────────────────── */
-::selection {
-  background: rgba(56, 189, 248, 0.25);
-  color: inherit;
 }

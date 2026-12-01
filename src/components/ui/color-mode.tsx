@@ -4,56 +4,27 @@ import type { IconButtonProps } from '@chakra-ui/react';
 import { ClientOnly, IconButton, Skeleton } from '@chakra-ui/react';
 import * as React from 'react';
 import { LuMoon, LuSun } from 'react-icons/lu';
+import { useAppearanceStore } from '../../store/useAppearanceStore';
 
 export interface ColorModeProviderProps {
   children: React.ReactNode;
   defaultTheme?: string;
 }
 
-const ColorModeContext = React.createContext<{ theme: string; setTheme: (t: string) => void }>({
-  theme: 'dark',
-  setTheme: () => {},
-});
-
-export function ColorModeProvider({ children, defaultTheme = 'dark' }: ColorModeProviderProps) {
-  const [theme, setThemeState] = React.useState(
-    () => localStorage.getItem('mobaxtauri-theme') || defaultTheme,
-  );
-
-  const setTheme = React.useCallback((newTheme: string) => {
-    setThemeState(newTheme);
-    localStorage.setItem('mobaxtauri-theme', newTheme);
-  }, []);
-
-  React.useEffect(() => {
-    if (theme === 'dark') {
-      document.documentElement.classList.remove('light');
-      document.documentElement.classList.add('dark');
-      document.documentElement.style.colorScheme = 'dark';
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('light');
-      document.documentElement.style.colorScheme = 'light';
-      document.documentElement.setAttribute('data-theme', 'light');
-    }
-  }, [theme]);
-
-  return (
-    <ColorModeContext.Provider value={{ theme, setTheme }}>{children}</ColorModeContext.Provider>
-  );
+/** Light/dark now lives in the appearance store; this keeps old callers working. */
+export function ColorModeProvider({ children }: ColorModeProviderProps) {
+  return <>{children}</>;
 }
 
 export function useColorMode() {
-  const context = React.useContext(ColorModeContext);
-  const toggleColorMode = () => {
-    context.setTheme(context.theme === 'light' ? 'dark' : 'light');
-  };
-  return {
-    colorMode: context.theme,
-    setColorMode: context.setTheme,
-    toggleColorMode,
-  };
+  const colorMode = useAppearanceStore((state) => state.resolvedMode);
+  const update = useAppearanceStore((state) => state.update);
+  const setColorMode = React.useCallback(
+    (mode: string) => update({ mode: mode === 'light' ? 'light' : 'dark' }),
+    [update],
+  );
+  const toggleColorMode = () => setColorMode(colorMode === 'light' ? 'dark' : 'light');
+  return { colorMode, setColorMode, toggleColorMode };
 }
 
 export function useColorModeValue<T>(light: T, dark: T) {

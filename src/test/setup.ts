@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom';
 import { vi } from 'vitest';
+import { MotionGlobalConfig } from 'motion/react';
+
+// Finish motion animations instantly so exit transitions do not linger.
+MotionGlobalConfig.skipAnimations = true;
 
 // Mock Tauri's internals to prevent real backend calls during frontend tests
 vi.stubGlobal('__TAURI_INTERNALS__', {
