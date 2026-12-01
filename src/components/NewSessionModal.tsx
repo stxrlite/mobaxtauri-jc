@@ -128,6 +128,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
         setName(duplicateSource ? `${source.name} (copy)` : source.name);
         setFolderId(source.folderId || null);
         setTag(source.tag);
+        setJumpSessionId(source.jumpSessionId ?? null);
         setUseAgent(source.useAgent ?? false);
         setAllowKeyboardInteractive(source.allowKeyboardInteractive ?? true);
         setUsePrivateKey(!!source.privateKeyPath);
@@ -144,6 +145,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
         setName('');
         setFolderId(null);
         setTag(undefined);
+        setJumpSessionId(null);
         setUseAgent(false);
         setAllowKeyboardInteractive(true);
         setUsePrivateKey(false);

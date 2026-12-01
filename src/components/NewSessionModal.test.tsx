@@ -76,4 +76,37 @@ describe('NewSessionModal', () => {
     expect(screen.getByLabelText(/Remote host/)).toHaveValue('bastion.example.test');
     expect(screen.getByRole('combobox', { name: 'Tag' })).toHaveTextContent('Production');
   });
+
+  it('keeps the jump host of an edited session and clears it for a new one', async () => {
+    const jumpBox: Session = {
+      id: 'ssh-jump',
+      name: 'Jump box',
+      type: 'ssh',
+      host: 'jump.example.test',
+      user: 'ops',
+      status: 'disconnected',
+    };
+    const viaJump: Session = { ...edited, jumpSessionId: 'ssh-jump' };
+    useSessionStore.setState({ sessions: [jumpBox, viaJump] });
+
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <NewSessionModal isOpen={false} onClose={onClose} editingSession={viaJump} />,
+    );
+    rerender(<NewSessionModal isOpen onClose={onClose} editingSession={viaJump} />);
+    const jump = () => screen.getByRole('combobox', { name: 'Jump host session' });
+    expect(jump()).toHaveTextContent('Jump box');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() =>
+      expect(updateSession).toHaveBeenCalledWith(
+        'ssh-edit',
+        expect.objectContaining({ jumpSessionId: 'ssh-jump' }),
+      ),
+    );
+
+    rerender(<NewSessionModal isOpen={false} onClose={onClose} />);
+    rerender(<NewSessionModal isOpen onClose={onClose} />);
+    expect(jump()).toHaveTextContent('Direct connection');
+  });
 });
