@@ -1,37 +1,33 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  VStack,
-  HStack,
-  Text,
-  Box,
-  Icon,
-  IconButton,
-  Spinner,
-  Flex,
-  Input,
-  Button,
-} from '@chakra-ui/react';
+  AnimatePresence,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotionConfig,
+} from 'motion/react';
 import {
-  LuPlus,
-  LuFolderPlus,
   LuChevronRight,
-  LuChevronDown,
-  LuFolder,
   LuCode,
   LuDownload,
-  LuUpload,
+  LuFolder,
+  LuFolderOpen,
+  LuFolderPlus,
+  LuFolderTree,
+  LuLayers,
+  LuListTree,
+  LuNetwork,
   LuPanelLeftClose,
   LuPanelLeftOpen,
-  LuSearch,
-  LuX,
-  LuLayers,
+  LuPlus,
   LuSave,
+  LuSearch,
   LuTrash2,
-  LuListTree,
-  LuFolderTree,
-  LuNetwork,
+  LuUpload,
+  LuX,
 } from 'react-icons/lu';
 import type { IconType } from 'react-icons';
+import type { TranslationKey } from '../i18n/en';
 import {
   Session,
   Folder,
@@ -43,25 +39,76 @@ import { useExportImport } from '../hooks/useExportImport';
 import SftpSidebar from './SftpSidebar';
 import ForwardSidebar from './ForwardSidebar';
 import OSIcon from './OSIcon';
-import { Tooltip } from './ui/tooltip';
 import { useTranslation } from '../store/useLocaleStore';
+import {
+  Badge,
+  Divider,
+  EmptyState,
+  IconButton,
+  Input,
+  Spinner,
+  StatusDot,
+  Tabs,
+  cx,
+  springSnappy,
+  springSoft,
+  tweenFast,
+  type BadgeTone,
+  type StatusDotState,
+} from '../ui';
+import styles from './Sidebar.module.css';
 
 type SidebarMenuType = 'folder' | 'session' | 'empty' | 'snippet' | 'input' | 'import';
 
 export type SidebarTabId = 'sessions' | 'sftp' | 'snippets' | 'tunnels';
 
-const SIDEBAR_TABS: { id: SidebarTabId; label: string; icon: IconType }[] = [
-  { id: 'sessions', label: 'Sessions', icon: LuListTree },
-  { id: 'sftp', label: 'SFTP', icon: LuFolderTree },
-  { id: 'snippets', label: 'Snippets', icon: LuCode },
-  { id: 'tunnels', label: 'Tunnels', icon: LuNetwork },
+const SIDEBAR_TABS: { id: SidebarTabId; label: TranslationKey; icon: IconType }[] = [
+  { id: 'sessions', label: 'sidebar.tab.sessions', icon: LuListTree },
+  { id: 'sftp', label: 'sidebar.tab.sftp', icon: LuFolderTree },
+  { id: 'snippets', label: 'sidebar.tab.snippets', icon: LuCode },
+  { id: 'tunnels', label: 'sidebar.tab.tunnels', icon: LuNetwork },
 ];
+
+/** Prefix for the panel tab and tabpanel ids (one sidebar per window). */
+const TABS_ID = 'sidebar';
+
+type EnvironmentTag = 'prod' | 'staging' | 'dev';
+
+const TAG_BADGES: Record<
+  EnvironmentTag,
+  { tone: BadgeTone; label: TranslationKey; title: TranslationKey }
+> = {
+  prod: { tone: 'danger', label: 'sidebar.tag.prod', title: 'session.tag.prod' },
+  staging: { tone: 'warning', label: 'sidebar.tag.staging', title: 'session.tag.staging' },
+  dev: { tone: 'success', label: 'sidebar.tag.dev', title: 'session.tag.dev' },
+};
+
+const isEnvironmentTag = (tag: Session['tag']): tag is EnvironmentTag =>
+  tag === 'prod' || tag === 'staging' || tag === 'dev';
+
+/** Strongest state wins when one saved session is open in several tabs. */
+const STATUS_PRIORITY: StatusDotState[] = ['connected', 'connecting', 'error', 'idle'];
+
+const TAB_STATUS: Record<Session['status'], StatusDotState> = {
+  connected: 'connected',
+  connecting: 'connecting',
+  error: 'error',
+  disconnected: 'idle',
+};
+
+/** New rows rise in; removed rows fade out. */
+const rowMotion = {
+  initial: { opacity: 0, y: 6 },
+  animate: { opacity: 1, y: 0, transition: springSoft },
+  exit: { opacity: 0, transition: tweenFast },
+} as const;
 
 // ── Sub-component: SessionItem ──────────────────────────────────────
 interface SessionItemProps {
   session: Session;
   isActive: boolean;
-  isOpen: boolean;
+  /** Connection state of the session's open tabs; undefined when not open. */
+  status: StatusDotState | undefined;
   onDragStart: (e: React.DragEvent, sessionId: string) => void;
   onContextMenu: (e: React.MouseEvent, id: string, name: string) => void;
   onOpen: () => void;
@@ -71,55 +118,68 @@ interface SessionItemProps {
 const SessionItem: React.FC<SessionItemProps> = ({
   session,
   isActive,
-  isOpen,
+  status,
   onDragStart,
   onContextMenu,
   onOpen,
   onOpenNew,
 }) => {
   const { t } = useTranslation();
-  let tagColorStr = 'transparent';
-  if (session.tag === 'prod') tagColorStr = 'red.400';
-  else if (session.tag === 'staging') tagColorStr = 'orange.400';
-  else if (session.tag === 'dev') tagColorStr = 'green.400';
-  else if (session.tag === 'custom' && session.tagColor) tagColorStr = session.tagColor;
+  const isOpen = status !== undefined;
+  const tag = isEnvironmentTag(session.tag) ? TAG_BADGES[session.tag] : null;
+  const address =
+    session.type === 'ssh' && session.host
+      ? session.user
+        ? `${session.user}@${session.host}`
+        : session.host
+      : null;
 
   return (
-    <HStack
-      p={2}
-      mb={1}
-      borderRadius="8px"
-      cursor="pointer"
-      bg={isActive ? 'blue.subtle' : 'transparent'}
-      borderLeft="3px solid"
-      borderColor={tagColorStr}
-      _hover={{ bg: isActive ? 'blue.muted' : 'whiteAlpha.100' }}
-      onContextMenu={(e) => onContextMenu(e, session.id, session.name)}
-      draggable={session.id !== 'local'}
-      onDragStart={(e) => onDragStart(e, session.id)}
-      onDoubleClick={(event) => {
-        if (event.ctrlKey || event.metaKey) onOpenNew();
-        else onOpen();
-      }}
-      tabIndex={0}
-      role="button"
-      aria-label={`${isOpen ? t('sidebar.activateSession', { name: session.name }) : t('sidebar.connectSession', { name: session.name })} (${t('sidebar.newConnectionHint')})`}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen();
-      }}
-    >
-      <OSIcon
-        os={session.type === 'ssh' ? session.os : 'local'}
-        boxSize={3.5}
-        color={isActive ? 'blue.fg' : 'fg.muted'}
-      />
-      <Text fontSize="13px" color={isActive ? 'fg' : 'fg.muted'} flex={1} lineClamp={1}>
-        {session.name}
-      </Text>
-      {isOpen && <Box w="4px" h="4px" borderRadius="full" bg="blue.fg" />}
-    </HStack>
+    <motion.div role="listitem" {...rowMotion}>
+      <div
+        className={cx(styles.session, isActive && styles.active)}
+        onContextMenu={(e) => onContextMenu(e, session.id, session.name)}
+        draggable={session.id !== 'local'}
+        onDragStart={(e) => onDragStart(e, session.id)}
+        onDoubleClick={(event) => {
+          if (event.ctrlKey || event.metaKey) onOpenNew();
+          else onOpen();
+        }}
+        tabIndex={0}
+        role="button"
+        aria-label={`${isOpen ? t('sidebar.activateSession', { name: session.name }) : t('sidebar.connectSession', { name: session.name })} (${t('sidebar.newConnectionHint')})`}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') onOpen();
+        }}
+      >
+        <span className={styles.osIcon}>
+          <OSIcon os={session.type === 'ssh' ? session.os : 'local'} boxSize={3.5} />
+        </span>
+        <span className={styles.sessionName}>{session.name}</span>
+        <span className={styles.sessionAddress}>{address}</span>
+        {tag && (
+          <Badge tone={tag.tone} title={t(tag.title)}>
+            {t(tag.label)}
+          </Badge>
+        )}
+        {session.tag === 'custom' && session.tagColor && (
+          <span className={styles.tagSwatch} style={{ background: session.tagColor }} aria-hidden />
+        )}
+        {status && <StatusDot status={status} />}
+      </div>
+    </motion.div>
   );
 };
+
+// ── Sub-component: SectionHeader ────────────────────────────────────
+function SectionHeader({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div className={styles.sectionHeader}>
+      <span className={styles.sectionTitle}>{title}</span>
+      {children && <div className={styles.sectionActions}>{children}</div>}
+    </div>
+  );
+}
 
 // ── Sub-component: SessionsTab ──────────────────────────────────────
 interface SessionsTabProps {
@@ -175,12 +235,17 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
   const hasResults = filteredSessions.length > 0;
   const workspaces = useSessionStore((state) => state.workspaces);
   const deleteWorkspace = useSessionStore((state) => state.deleteWorkspace);
-  const openConfigIds = new Set(
-    openTabs
-      .map((tabId) => sessions.find((session) => session.id === tabId))
-      .filter((session): session is Session => Boolean(session))
-      .map(sessionConfigId),
-  );
+  const openStatuses = new Map<string, StatusDotState>();
+  for (const tabId of openTabs) {
+    const session = sessions.find((entry) => entry.id === tabId);
+    if (!session) continue;
+    const configId = sessionConfigId(session);
+    const status = TAB_STATUS[session.status];
+    const current = openStatuses.get(configId);
+    if (!current || STATUS_PRIORITY.indexOf(status) < STATUS_PRIORITY.indexOf(current)) {
+      openStatuses.set(configId, status);
+    }
+  }
   const activeSession = sessions.find((session) => session.id === activeSessionId);
   const activeConfigId = activeSession ? sessionConfigId(activeSession) : null;
 
@@ -190,155 +255,114 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
     return () => window.removeEventListener('focus-session-search', focusSearch);
   }, []);
 
+  const renderSession = (session: Session) => (
+    <SessionItem
+      key={session.id}
+      session={session}
+      isActive={activeConfigId === session.id}
+      status={openStatuses.get(session.id)}
+      onDragStart={handleDragStart}
+      onContextMenu={(e, id, name) => onContextMenu(e, 'session', id, name)}
+      onOpen={() => openConfig(session.id)}
+      onOpenNew={() => openNewInstance(session.id)}
+    />
+  );
+
   return (
-    <>
-      <HStack p={3} justify="space-between">
-        <Text fontSize="11px" fontWeight="bold" color="fg.subtle" letterSpacing="0.05em">
-          {t('sidebar.list')}
-        </Text>
-        <HStack gap={1}>
-          <IconButton
-            aria-label={t('sidebar.importBookmarks')}
-            size="xs"
-            variant="ghost"
-            onClick={(e) => onContextMenu(e, 'import')}
-            color="fg.muted"
-          >
-            <LuUpload size={14} />
-          </IconButton>
-          <IconButton
-            aria-label={t('sidebar.exportBookmarks')}
-            size="xs"
-            variant="ghost"
-            onClick={handleExport}
-            color="fg.muted"
-          >
-            <LuDownload size={14} />
-          </IconButton>
-          <IconButton
-            aria-label={t('sidebar.newSession')}
-            size="xs"
-            variant="ghost"
-            onClick={onNewSession}
-            color="blue.fg"
-          >
-            <LuPlus size={14} />
-          </IconButton>
-          <IconButton
-            aria-label={t('sidebar.newFolder')}
-            size="xs"
-            variant="ghost"
-            onClick={onAddFolder}
-            color="fg.muted"
-          >
-            <LuFolderPlus size={14} />
-          </IconButton>
-        </HStack>
-      </HStack>
-
-      {!normalizedQuery && (
-        <Box px={2} pb={2}>
-          <HStack px={1} pb={1} justify="space-between">
-            <HStack gap={1.5} color="fg.subtle">
-              <LuLayers size={12} />
-              <Text fontSize="10px" fontWeight="bold" letterSpacing="0.05em">
-                {t('sidebar.workspaces')}
-              </Text>
-            </HStack>
-            <IconButton
-              aria-label={t('sidebar.saveWorkspace')}
-              title={t('sidebar.saveWorkspace')}
-              size="2xs"
-              variant="ghost"
-              onClick={onSaveWorkspace}
-            >
-              <LuSave size={12} />
-            </IconButton>
-          </HStack>
-          {workspaces.length === 0 ? (
-            <Text px={1} fontSize="10px" color="fg.subtle">
-              {t('sidebar.saveWorkspaceHint')}
-            </Text>
-          ) : (
-            workspaces.map((workspace) => (
-              <HStack
-                key={workspace.id}
-                px={2}
-                py={1.5}
-                borderRadius="6px"
-                cursor="pointer"
-                _hover={{ bg: 'bg.emphasized' }}
-                onClick={() => onRestoreWorkspace(workspace.id)}
-              >
-                <LuLayers size={13} />
-                <Text flex={1} minW={0} fontSize="12px" lineClamp={1}>
-                  {workspace.name}
-                </Text>
-                <Text fontSize="10px" color="fg.subtle">
-                  {workspace.configIds.length}
-                </Text>
-                <IconButton
-                  aria-label={t('sidebar.deleteWorkspace', { name: workspace.name })}
-                  size="2xs"
-                  variant="ghost"
-                  color="fg.muted"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    deleteWorkspace(workspace.id);
-                  }}
-                >
-                  <LuTrash2 size={11} />
-                </IconButton>
-              </HStack>
-            ))
-          )}
-        </Box>
-      )}
-
-      <HStack px={3} pb={2} position="relative">
-        <Icon
-          as={LuSearch}
-          boxSize="14px"
-          color="fg.subtle"
-          position="absolute"
-          left="22px"
-          zIndex={1}
-          pointerEvents="none"
-        />
+    <div className={styles.tabBody}>
+      <div className={styles.search}>
         <Input
           ref={searchInputRef}
+          size="sm"
+          icon={LuSearch}
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           placeholder={t('sidebar.searchPlaceholder')}
           aria-label={t('sidebar.searchAria')}
-          size="xs"
-          pl="28px"
-          pr={searchQuery ? '28px' : undefined}
-          borderRadius="6px"
+          trailing={
+            searchQuery ? (
+              <IconButton
+                icon={LuX}
+                label={t('sidebar.clearSearch')}
+                size="xs"
+                onClick={() => setSearchQuery('')}
+              />
+            ) : undefined
+          }
         />
-        {searchQuery && (
-          <IconButton
-            aria-label={t('sidebar.clearSearch')}
-            title={t('sidebar.clearSearch')}
-            size="2xs"
-            variant="ghost"
-            position="absolute"
-            right="18px"
-            onClick={() => setSearchQuery('')}
-          >
-            <LuX size={12} />
-          </IconButton>
-        )}
-      </HStack>
+      </div>
 
-      <VStack
-        align="stretch"
-        flex={1}
-        overflowY="auto"
-        gap={0}
-        px={2}
-        pb={4}
-        className="custom-scrollbar"
+      {!normalizedQuery && (
+        <section className={styles.workspaces}>
+          <SectionHeader title={t('sidebar.workspaces')}>
+            <IconButton
+              icon={LuSave}
+              label={t('sidebar.saveWorkspace')}
+              size="xs"
+              onClick={onSaveWorkspace}
+            />
+          </SectionHeader>
+          {workspaces.length === 0 ? (
+            <p className={styles.hint}>{t('sidebar.saveWorkspaceHint')}</p>
+          ) : (
+            <ul className={styles.workspaceList}>
+              <AnimatePresence initial={false}>
+                {workspaces.map((workspace) => (
+                  <motion.li key={workspace.id} className={styles.workspace} {...rowMotion}>
+                    <button
+                      type="button"
+                      className={styles.workspaceButton}
+                      onClick={() => onRestoreWorkspace(workspace.id)}
+                    >
+                      <LuLayers className={styles.workspaceIcon} aria-hidden />
+                      <span className={styles.workspaceName}>{workspace.name}</span>
+                      <span className={styles.count}>{workspace.configIds.length}</span>
+                    </button>
+                    <IconButton
+                      icon={LuTrash2}
+                      label={t('sidebar.deleteWorkspace', { name: workspace.name })}
+                      variant="danger"
+                      size="xs"
+                      className={styles.workspaceDelete}
+                      onClick={() => deleteWorkspace(workspace.id)}
+                    />
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ul>
+          )}
+        </section>
+      )}
+
+      <SectionHeader title={t('sidebar.list')}>
+        <IconButton
+          icon={LuUpload}
+          label={t('sidebar.importBookmarks')}
+          size="xs"
+          onClick={(e) => onContextMenu(e, 'import')}
+        />
+        <IconButton
+          icon={LuDownload}
+          label={t('sidebar.exportBookmarks')}
+          size="xs"
+          onClick={handleExport}
+        />
+        <IconButton
+          icon={LuPlus}
+          label={t('sidebar.newSession')}
+          size="xs"
+          onClick={onNewSession}
+        />
+        <IconButton
+          icon={LuFolderPlus}
+          label={t('sidebar.newFolder')}
+          size="xs"
+          onClick={onAddFolder}
+        />
+      </SectionHeader>
+
+      <div
+        className={styles.tree}
         role="list"
         onKeyDown={(event) => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -363,98 +387,85 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
         onDrop={(e) => handleDropOnFolder(e, null)}
       >
         {isLoading ? (
-          <Flex p={4} justify="center">
-            <Spinner size="sm" color="blue.fg" />
-          </Flex>
+          <div className={styles.loading}>
+            <Spinner size="sm" />
+          </div>
         ) : (
           <>
-            {folders.map((folder) => {
-              const folderSessions = filteredSessions.filter((s) => s.folderId === folder.id);
-              if (normalizedQuery && folderSessions.length === 0) return null;
-              return (
-                <Box
-                  key={folder.id}
-                  mb={1}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => handleDropOnFolder(e, folder.id)}
-                  onContextMenu={(e) => onContextMenu(e, 'folder', folder.id, folder.name)}
-                >
-                  <HStack
-                    p={2}
-                    borderRadius="6px"
-                    cursor="pointer"
-                    _hover={{ bg: 'bg.emphasized' }}
-                    onClick={() => toggleFolderCollapse(folder.id)}
+            <AnimatePresence initial={false}>
+              {folders.map((folder) => {
+                const folderSessions = filteredSessions.filter((s) => s.folderId === folder.id);
+                if (normalizedQuery && folderSessions.length === 0) return null;
+                const expanded = !folder.isCollapsed || Boolean(normalizedQuery);
+                const FolderIcon = expanded ? LuFolderOpen : LuFolder;
+                return (
+                  <motion.div
+                    key={folder.id}
+                    role="listitem"
+                    className={styles.folder}
+                    {...rowMotion}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => handleDropOnFolder(e, folder.id)}
+                    onContextMenu={(e) => onContextMenu(e, 'folder', folder.id, folder.name)}
                   >
-                    <Icon
-                      as={folder.isCollapsed ? LuChevronRight : LuChevronDown}
-                      boxSize="12px"
-                      color="fg.muted"
-                    />
-                    <Icon as={LuFolder} boxSize="14px" color="orange.fg" />
-                    <Text fontSize="13px" color="fg" fontWeight="500" flex={1} lineClamp={1}>
-                      {folder.name}
-                    </Text>
-                  </HStack>
-                  {(!folder.isCollapsed || normalizedQuery) && (
-                    <VStack align="stretch" gap={0} pl={4} mt={1}>
-                      {folderSessions.map((session) => (
-                        <SessionItem
-                          key={session.id}
-                          session={session}
-                          isActive={activeConfigId === session.id}
-                          isOpen={openConfigIds.has(session.id)}
-                          onDragStart={handleDragStart}
-                          onContextMenu={(e, id, name) => onContextMenu(e, 'session', id, name)}
-                          onOpen={() => openConfig(session.id)}
-                          onOpenNew={() => openNewInstance(session.id)}
-                        />
-                      ))}
-                    </VStack>
-                  )}
-                </Box>
-              );
-            })}
-            {filteredSessions
-              .filter(
-                (s) =>
-                  s.id !== 'local' && (!s.folderId || !folders.some((f) => f.id === s.folderId)),
-              )
-              .map((session) => (
-                <SessionItem
-                  key={session.id}
-                  session={session}
-                  isActive={activeConfigId === session.id}
-                  isOpen={openConfigIds.has(session.id)}
-                  onDragStart={handleDragStart}
-                  onContextMenu={(e, id, name) => onContextMenu(e, 'session', id, name)}
-                  onOpen={() => openConfig(session.id)}
-                  onOpenNew={() => openNewInstance(session.id)}
-                />
-              ))}
-            {localSession && (
-              <SessionItem
-                session={localSession}
-                isActive={activeConfigId === localSession.id}
-                isOpen={openConfigIds.has(localSession.id)}
-                onDragStart={handleDragStart}
-                onContextMenu={(e, id, name) => onContextMenu(e, 'session', id, name)}
-                onOpen={() => openConfig(localSession.id)}
-                onOpenNew={() => openNewInstance(localSession.id)}
-              />
-            )}
+                    <button
+                      type="button"
+                      className={styles.folderRow}
+                      aria-expanded={expanded}
+                      onClick={() => toggleFolderCollapse(folder.id)}
+                    >
+                      <motion.span
+                        className={styles.chevron}
+                        initial={false}
+                        animate={{ rotate: expanded ? 90 : 0 }}
+                        transition={springSnappy}
+                      >
+                        <LuChevronRight aria-hidden />
+                      </motion.span>
+                      <FolderIcon className={styles.folderIcon} aria-hidden />
+                      <span className={styles.folderName}>{folder.name}</span>
+                      <span className={styles.count}>{folderSessions.length}</span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {expanded && (
+                        <motion.div
+                          key="children"
+                          className={styles.folderChildren}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ height: springSnappy, opacity: tweenFast }}
+                        >
+                          <div className={styles.folderSessions} role="list">
+                            <AnimatePresence initial={false}>
+                              {folderSessions.map(renderSession)}
+                            </AnimatePresence>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </motion.div>
+                );
+              })}
+              {filteredSessions
+                .filter(
+                  (s) =>
+                    s.id !== 'local' && (!s.folderId || !folders.some((f) => f.id === s.folderId)),
+                )
+                .map(renderSession)}
+              {localSession && renderSession(localSession)}
+            </AnimatePresence>
             {!hasResults && (
-              <Flex p={6} direction="column" align="center" gap={2} color="fg.muted">
-                <Icon as={LuSearch} boxSize="20px" />
-                <Text fontSize="12px" textAlign="center">
-                  No sessions match “{searchQuery.trim()}”
-                </Text>
-              </Flex>
+              <EmptyState
+                compact
+                icon={LuSearch}
+                title={t('sidebar.noMatches', { query: searchQuery.trim() })}
+              />
             )}
           </>
         )}
-      </VStack>
-    </>
+      </div>
+    </div>
   );
 };
 
@@ -480,74 +491,44 @@ const SnippetsTab: React.FC<SnippetsTabProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <>
-      <HStack p={3} justify="space-between">
-        <Text fontSize="11px" fontWeight="bold" color="fg.subtle" letterSpacing="0.05em">
-          {t('sidebar.quickCommands')}
-        </Text>
-        <IconButton
-          aria-label={t('sidebar.newSnippet')}
-          size="xs"
-          variant="ghost"
-          onClick={onAddSnippet}
-          color="blue.fg"
-        >
-          <LuPlus size={14} />
-        </IconButton>
-      </HStack>
-      <VStack
-        align="stretch"
-        flex={1}
-        overflowY="auto"
-        gap={0}
-        px={2}
-        pb={4}
-        className="custom-scrollbar"
-        onContextMenu={(e) => onContextMenu(e, 'empty')}
-      >
+    <div className={styles.tabBody}>
+      <div className={styles.snippetsHeader}>
+        <SectionHeader title={t('sidebar.quickCommands')}>
+          <IconButton
+            icon={LuPlus}
+            label={t('sidebar.newSnippet')}
+            size="xs"
+            onClick={onAddSnippet}
+          />
+        </SectionHeader>
+      </div>
+      <div className={styles.snippets} onContextMenu={(e) => onContextMenu(e, 'empty')}>
         {snippets.length === 0 ? (
-          <Flex
-            p={4}
-            direction="column"
-            align="center"
-            justify="center"
-            gap={2}
-            opacity={0.5}
-            mt={10}
-          >
-            <Icon as={LuCode} boxSize="24px" />
-            <Text fontSize="11px" textAlign="center">
-              {t('sidebar.noSnippets')}
-            </Text>
-          </Flex>
+          <EmptyState compact icon={LuCode} title={t('sidebar.noSnippets')} />
         ) : (
-          snippets.map((snippet) => (
-            <HStack
-              key={snippet.id}
-              p={2}
-              mb={1}
-              borderRadius="8px"
-              cursor="pointer"
-              _hover={{ bg: 'bg.emphasized' }}
-              onClick={() => onExecuteSnippet(snippet.command)}
-              onContextMenu={(e) =>
-                onContextMenu(e, 'snippet', snippet.id, snippet.name, snippet.command)
-              }
-            >
-              <Icon as={LuCode} boxSize="14px" color="blue.fg" />
-              <VStack align="flex-start" gap={0} flex={1} overflow="hidden">
-                <Text fontSize="13px" color="fg" fontWeight="500" lineClamp={1}>
-                  {snippet.name}
-                </Text>
-                <Text fontSize="10px" color="fg.muted" lineClamp={1} fontFamily="monospace">
-                  {snippet.command}
-                </Text>
-              </VStack>
-            </HStack>
-          ))
+          <AnimatePresence initial={false}>
+            {snippets.map((snippet) => (
+              <motion.button
+                key={snippet.id}
+                type="button"
+                className={styles.snippet}
+                {...rowMotion}
+                onClick={() => onExecuteSnippet(snippet.command)}
+                onContextMenu={(e) =>
+                  onContextMenu(e, 'snippet', snippet.id, snippet.name, snippet.command)
+                }
+              >
+                <span className={styles.snippetTitle}>
+                  <LuCode className={styles.snippetIcon} aria-hidden />
+                  <span className={styles.snippetName}>{snippet.name}</span>
+                </span>
+                <code className={styles.snippetCommand}>{snippet.command}</code>
+              </motion.button>
+            ))}
+          </AnimatePresence>
         )}
-      </VStack>
-    </>
+      </div>
+    </div>
   );
 };
 
@@ -575,6 +556,8 @@ interface SidebarProps {
 const SIDEBAR_MIN_WIDTH = 100;
 const SIDEBAR_MAX_WIDTH = 500;
 const SIDEBAR_WIDTH_KEY = 'sidebar-width';
+/** Width of the collapsed icon strip, border included. */
+const SIDEBAR_COLLAPSED_WIDTH = 50;
 /** Show the tab labels once the sidebar is wide enough for them. */
 const TAB_LABEL_MIN_WIDTH = 360;
 
@@ -594,56 +577,15 @@ export const SidebarPanelTabs: React.FC<SidebarPanelTabsProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <HStack role="tablist" aria-label={t('sidebar.panels')} gap={0} flex={1} minW={0}>
-      {SIDEBAR_TABS.map((tab) => {
-        const isActive = active === tab.id;
-        return (
-          <Tooltip
-            key={tab.id}
-            content={t(`sidebar.tab.${tab.id}` as const)}
-            positioning={{ placement: 'bottom' }}
-            openDelay={300}
-          >
-            <Button
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-label={t(`sidebar.tab.${tab.id}` as const)}
-              title={t(`sidebar.tab.${tab.id}` as const)}
-              variant="ghost"
-              flex={1}
-              minW={0}
-              h="auto"
-              py="7px"
-              borderRadius={0}
-              borderBottom="2px solid"
-              borderColor={isActive ? 'blue.fg' : 'transparent'}
-              _hover={{ bg: isActive ? 'transparent' : 'bg.muted' }}
-              onClick={() => onSelect(tab.id)}
-            >
-              <HStack justify="center" gap={showLabels ? 1.5 : 0} minW={0}>
-                <Icon
-                  as={tab.icon}
-                  boxSize="14px"
-                  color={isActive ? 'blue.fg' : 'fg.muted'}
-                  flexShrink={0}
-                />
-                {showLabels && (
-                  <Text
-                    fontSize="11px"
-                    fontWeight="bold"
-                    color={isActive ? 'fg' : 'fg.muted'}
-                    whiteSpace="nowrap"
-                  >
-                    {t(`sidebar.tab.${tab.id}` as const)}
-                  </Text>
-                )}
-              </HStack>
-            </Button>
-          </Tooltip>
-        );
-      })}
-    </HStack>
+    <Tabs
+      aria-label={t('sidebar.panels')}
+      idPrefix={TABS_ID}
+      value={active}
+      onChange={onSelect}
+      items={SIDEBAR_TABS.map((tab) => ({ value: tab.id, label: t(tab.label), icon: tab.icon }))}
+      iconOnly={!showLabels}
+      fullWidth
+    />
   );
 };
 
@@ -671,6 +613,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const openNewInstance = useSessionStore((state) => state.openNewInstance);
   const { t } = useTranslation();
   const { handleExport } = useExportImport();
+  const reduceMotion = useReducedMotionConfig();
 
   // ── Resize logic ────────────────────────────────────────────
   const [width, setWidth] = useState(() => {
@@ -679,6 +622,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   });
   const widthRef = useRef(width);
   const resizing = useRef(false);
+  /** Rendered width: follows the pointer while resizing, springs on collapse. */
+  const renderedWidth = useMotionValue(collapsed ? SIDEBAR_COLLAPSED_WIDTH : width);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -692,6 +637,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       if (!resizing.current) return;
       const newWidth = clampSidebarWidth(e.clientX - 60);
       widthRef.current = newWidth;
+      renderedWidth.set(newWidth);
       setWidth(newWidth);
     };
 
@@ -710,7 +656,17 @@ const Sidebar: React.FC<SidebarProps> = ({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, []);
+  }, [renderedWidth]);
+
+  useEffect(() => {
+    const target = collapsed ? SIDEBAR_COLLAPSED_WIDTH : widthRef.current;
+    if (reduceMotion) {
+      renderedWidth.set(target);
+      return undefined;
+    }
+    const controls = animate(renderedWidth, target, springSnappy);
+    return () => controls.stop();
+  }, [collapsed, reduceMotion, renderedWidth]);
 
   const handleDragStart = (e: React.DragEvent, sessionId: string) => {
     e.dataTransfer.setData('sessionId', sessionId);
@@ -724,143 +680,117 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-  // Collapsed: just show a thin bar with a toggle button
-  if (collapsed) {
-    return (
-      <Flex
-        w="36px"
-        minW="36px"
-        direction="column"
-        bg="bg.panel"
-        borderRight="1px solid"
-        borderColor="border.subtle"
-        align="center"
-        py={2}
-        gap={1}
-      >
-        <IconButton
-          aria-label={t('sidebar.expand')}
-          size="xs"
-          variant="ghost"
-          onClick={onToggleCollapse}
-          color="fg.muted"
-          _hover={{ color: 'fg' }}
-        >
-          <LuPanelLeftOpen size={16} />
-        </IconButton>
-        {SIDEBAR_TABS.map((tab) => (
-          <Tooltip
-            key={tab.id}
-            content={t(`sidebar.tab.${tab.id}` as const)}
-            positioning={{ placement: 'right' }}
-            openDelay={300}
-          >
-            <IconButton
-              aria-label={t(`sidebar.tab.${tab.id}` as const)}
-              size="xs"
-              variant="ghost"
-              onClick={() => {
-                setSidebarTab(tab.id);
-                onToggleCollapse();
-              }}
-              color={sidebarTab === tab.id ? 'blue.fg' : 'fg.muted'}
-              _hover={{ color: 'fg' }}
-            >
-              <Icon as={tab.icon} boxSize="16px" />
-            </IconButton>
-          </Tooltip>
-        ))}
-        <Box flex={1} />
-      </Flex>
-    );
-  }
-
   return (
-    <HStack gap={0} position="relative" flexShrink={0}>
-      <VStack
-        w={`${width}px`}
-        minW={`${width}px`}
-        h="full"
-        bg="bg.panel"
-        borderRight="1px solid"
-        borderColor="border.subtle"
-        align="stretch"
-        gap={0}
-      >
-        {/* Tab switcher with collapse button */}
-        <HStack
-          w="full"
-          gap={0}
-          borderBottom="1px solid"
-          borderColor="border.subtle"
-          align="stretch"
-        >
-          <SidebarPanelTabs
-            active={sidebarTab}
-            onSelect={setSidebarTab}
-            showLabels={width >= TAB_LABEL_MIN_WIDTH}
-          />
-          <Box py="6px" px={1} display="flex" alignItems="center">
-            <IconButton
-              aria-label={t('sidebar.collapse')}
-              size="xs"
-              variant="ghost"
-              onClick={onToggleCollapse}
-              color="fg.muted"
-              _hover={{ color: 'fg' }}
-              minW="20px"
-              h="20px"
+    <div className={styles.root}>
+      <motion.aside className={styles.sidebar} style={{ width: renderedWidth }}>
+        <AnimatePresence initial={false}>
+          {collapsed ? (
+            // Collapsed: a thin strip with the expand button and panel shortcuts.
+            <motion.div
+              key="rail"
+              className={styles.rail}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={tweenFast}
             >
-              <LuPanelLeftClose size={12} />
-            </IconButton>
-          </Box>
-        </HStack>
+              <IconButton
+                icon={LuPanelLeftOpen}
+                label={t('sidebar.expand')}
+                tooltip="right"
+                onClick={onToggleCollapse}
+              />
+              <Divider className={styles.railDivider} />
+              {SIDEBAR_TABS.map((tab) => (
+                <IconButton
+                  key={tab.id}
+                  icon={tab.icon}
+                  label={t(tab.label)}
+                  tooltip="right"
+                  active={sidebarTab === tab.id}
+                  onClick={() => {
+                    setSidebarTab(tab.id);
+                    onToggleCollapse();
+                  }}
+                />
+              ))}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="panel"
+              className={styles.panel}
+              style={{ width: `calc(${width}px - var(--border-width))` }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={tweenFast}
+            >
+              {/* Tab switcher with collapse button */}
+              <div className={styles.header}>
+                <SidebarPanelTabs
+                  active={sidebarTab}
+                  onSelect={setSidebarTab}
+                  showLabels={width >= TAB_LABEL_MIN_WIDTH}
+                />
+                <div className={styles.headerAction}>
+                  <IconButton
+                    icon={LuPanelLeftClose}
+                    label={t('sidebar.collapse')}
+                    size="sm"
+                    onClick={onToggleCollapse}
+                  />
+                </div>
+              </div>
 
-        {sidebarTab === 'sessions' && (
-          <SessionsTab
-            sessions={sessions}
-            folders={folders}
-            isLoading={isLoading}
-            activeSessionId={activeSessionId}
-            openTabs={openTabs}
-            onNewSession={onNewSession}
-            onAddFolder={onAddFolder}
-            onSaveWorkspace={onSaveWorkspace}
-            onRestoreWorkspace={onRestoreWorkspace}
-            onContextMenu={onContextMenu}
-            handleExport={handleExport}
-            handleDropOnFolder={handleDropOnFolder}
-            handleDragStart={handleDragStart}
-            toggleFolderCollapse={toggleFolderCollapse}
-            openConfig={openConfig}
-            openNewInstance={openNewInstance}
-          />
-        )}
-        {sidebarTab === 'sftp' && <SftpSidebar />}
-        {sidebarTab === 'tunnels' && <ForwardSidebar />}
-        {sidebarTab === 'snippets' && (
-          <SnippetsTab
-            snippets={snippets}
-            onAddSnippet={onAddSnippet}
-            onExecuteSnippet={onExecuteSnippet}
-            onContextMenu={onContextMenu}
-          />
-        )}
-      </VStack>
+              <motion.div
+                key={sidebarTab}
+                id={`${TABS_ID}-panel-${sidebarTab}`}
+                role="tabpanel"
+                aria-labelledby={`${TABS_ID}-tab-${sidebarTab}`}
+                className={styles.tabPanel}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={tweenFast}
+              >
+                {sidebarTab === 'sessions' && (
+                  <SessionsTab
+                    sessions={sessions}
+                    folders={folders}
+                    isLoading={isLoading}
+                    activeSessionId={activeSessionId}
+                    openTabs={openTabs}
+                    onNewSession={onNewSession}
+                    onAddFolder={onAddFolder}
+                    onSaveWorkspace={onSaveWorkspace}
+                    onRestoreWorkspace={onRestoreWorkspace}
+                    onContextMenu={onContextMenu}
+                    handleExport={handleExport}
+                    handleDropOnFolder={handleDropOnFolder}
+                    handleDragStart={handleDragStart}
+                    toggleFolderCollapse={toggleFolderCollapse}
+                    openConfig={openConfig}
+                    openNewInstance={openNewInstance}
+                  />
+                )}
+                {sidebarTab === 'sftp' && <SftpSidebar />}
+                {sidebarTab === 'tunnels' && <ForwardSidebar />}
+                {sidebarTab === 'snippets' && (
+                  <SnippetsTab
+                    snippets={snippets}
+                    onAddSnippet={onAddSnippet}
+                    onExecuteSnippet={onExecuteSnippet}
+                    onContextMenu={onContextMenu}
+                  />
+                )}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.aside>
 
       {/* Resize handle */}
-      <Box
-        w="4px"
-        h="full"
-        cursor="col-resize"
-        bg="transparent"
-        _hover={{ bg: 'blue.500', opacity: 0.4 }}
-        _active={{ bg: 'blue.500', opacity: 0.6 }}
-        transition="background 0.15s"
-        flexShrink={0}
-        onMouseDown={handleMouseDown}
-      />
-    </HStack>
+      {!collapsed && <div className={styles.resizeHandle} onMouseDown={handleMouseDown} />}
+    </div>
   );
 };
 
