@@ -12,6 +12,7 @@ mod session_manager;
 mod session_types;
 mod sftp_conflict;
 pub mod sftp_folder_resume;
+mod sftp_open;
 pub mod sftp_permissions;
 pub mod sftp_remove;
 pub mod sftp_resume;
@@ -871,64 +872,12 @@ async fn sftp_open_file(
         .cloned()
         .ok_or("SFTP session not found")?;
 
-    let metadata = sftp
-        .metadata(&remote_path)
-        .await
-        .map_err(|e| format!("Failed to stat remote file: {e:?}"))?;
-    if let Some(error) = crate::sftp_utils::file_too_large_error(
-        metadata.size,
-        crate::sftp_utils::OPEN_MAX_FILE_BYTES,
-    ) {
-        return Err(error);
-    }
-
-    let mut remote_file = sftp
-        .open(&remote_path)
-        .await
-        .map_err(|e| format!("Failed to open remote file: {e:?}"))?;
-
-    let file_name = std::path::Path::new(&remote_path)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("temp_sftp_file");
-
-    let mut temp_path = std::env::temp_dir();
-    temp_path.push(file_name);
-
-    let mut temp_file = tokio::fs::File::create(&temp_path)
-        .await
-        .map_err(|e| format!("Failed to create temp file: {e:?}"))?;
-    let mut buffer = vec![0_u8; 64 * 1024];
-
-    let result = async {
-        loop {
-            let count = remote_file
-                .read(&mut buffer)
-                .await
-                .map_err(|e| format!("Read failed: {e:?}"))?;
-            if count == 0 {
-                break;
-            }
-            temp_file
-                .write_all(&buffer[..count])
-                .await
-                .map_err(|e| format!("Failed to write temp file: {e:?}"))?;
-        }
-        temp_file
-            .flush()
-            .await
-            .map_err(|e| format!("Failed to flush temp file: {e:?}"))
-    }
-    .await;
-
-    if result.is_err() {
-        let _ = tokio::fs::remove_file(&temp_path).await;
-        return result;
-    }
+    let local_path =
+        crate::sftp_open::stage_remote_file(&sftp, &remote_path, &std::env::temp_dir()).await?;
 
     app_handle
         .opener()
-        .open_path(temp_path.to_string_lossy().to_string(), None::<&str>)
+        .open_path(local_path.to_string_lossy().to_string(), None::<&str>)
         .map_err(|e| format!("Failed to open: {e:?}"))?;
 
     Ok(())
