@@ -28,6 +28,7 @@ import { useAppearanceStore } from '../store/useAppearanceStore';
 import { useTerminalAppearanceStore } from '../store/useTerminalAppearanceStore';
 import { useTranslation } from '../store/useLocaleStore';
 import { resolveTerminalTheme, toXtermTheme } from '../utils/terminalAppearance';
+import { attachCursorTrail, type CursorTrail } from '../utils/cursorTrail';
 import { loadReconnectSettings, reconnectDelayMs } from '../utils/reconnectPolicy';
 import type { WorkspacePaneLayout } from '../utils/workspacePanes';
 import { consumeDetached, consumePendingAttach } from '../utils/detachedSessions';
@@ -135,6 +136,9 @@ const OVERLAY_TITLES: Record<OverlayStatus, TranslationKey> = {
   error: 'terminal.status.error',
   disconnected: 'terminal.status.disconnected',
 };
+
+/** Smooth scrolling duration when enabled, in milliseconds. */
+const SMOOTH_SCROLL_MS = 120;
 
 /** Which corner of the pane the connection card uses. */
 type OverlayEdge = 'top' | 'bottom';
@@ -262,6 +266,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
 }) => {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
+  const cursorTrailRef = useRef<CursorTrail | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const unlistenDataRef = useRef<UnlistenFn | null>(null);
@@ -291,6 +296,8 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
   const themes = useTerminalAppearanceStore((state) => state.themes);
   const selectedThemeId = useTerminalAppearanceStore((state) => state.selectedThemeId);
   const fontPreferences = useTerminalAppearanceStore((state) => state.fontPreferences);
+  const cursorPreferences = useTerminalAppearanceStore((state) => state.cursorPreferences);
+  const motionPreference = useAppearanceStore((state) => state.preferences.motion);
 
   const [showSearch, setShowSearch] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -752,7 +759,8 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       200000,
     );
     const term = new XTerm({
-      cursorBlink: true,
+      cursorBlink: appearance.cursorPreferences.blink,
+      cursorStyle: appearance.cursorPreferences.style,
       fontSize: fontPreferences.size,
       fontFamily: fontPreferences.family,
       lineHeight: fontPreferences.lineHeight,
@@ -828,6 +836,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     fitAddon.fit();
 
     xtermRef.current = term;
+    cursorTrailRef.current = attachCursorTrail(term);
     fitRef.current = fitAddon;
 
     // Diagnostic hook for external tooling (WebDriver stress runs): the
@@ -1227,6 +1236,8 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
         invoke('ssh_disconnect', { sessionId }).catch(() => {});
       }
 
+      cursorTrailRef.current?.dispose();
+      cursorTrailRef.current = null;
       term.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1294,9 +1305,24 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     term.options.fontSize = fontPreferences.size;
     term.options.lineHeight = fontPreferences.lineHeight;
     term.options.fontWeight = fontPreferences.weight;
+
+    // Motion effects follow the interface's animation level.
+    const motionAllowed =
+      motionPreference === 'full' ||
+      (motionPreference === 'system' &&
+        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    term.options.cursorStyle = cursorPreferences.style;
+    term.options.cursorBlink = cursorPreferences.blink;
+    term.options.smoothScrollDuration =
+      cursorPreferences.smoothScroll && motionAllowed ? SMOOTH_SCROLL_MS : 0;
+    const trail = cursorTrailRef.current;
+    trail?.setShape(cursorPreferences.style);
+    trail?.setColor(term.options.theme?.cursor ?? '#ffffff');
+    trail?.setEnabled(cursorPreferences.trail && motionAllowed);
+
     // Font metrics changed: refit, which also resizes the PTY.
     fitRef.current?.fit();
-  }, [colorMode, themes, selectedThemeId, fontPreferences]);
+  }, [colorMode, themes, selectedThemeId, fontPreferences, cursorPreferences, motionPreference]);
 
   const submitAuthPrompt = (responses: string[], waitFor?: AuthWaitKind) => {
     const prompt = authPrompt;

@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm';
 import type {
+  TerminalCursorPreferences,
   TerminalFontPreferences,
   TerminalFontWeight,
   TerminalTheme,
@@ -17,7 +18,46 @@ const STORAGE_KEYS = {
   fontFamily: 'terminal-font-family',
   lineHeight: 'terminal-line-height',
   fontWeight: 'terminal-font-weight',
+  cursor: 'terminal-cursor',
 } as const;
+
+export const DEFAULT_CURSOR_PREFERENCES: TerminalCursorPreferences = {
+  style: 'block',
+  blink: true,
+  trail: true,
+  smoothScroll: true,
+};
+
+/** Coerces stored data into cursor preferences, field by field. */
+export const normalizeCursorPreferences = (raw: unknown): TerminalCursorPreferences => {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const d = DEFAULT_CURSOR_PREFERENCES;
+  const flag = (value: unknown, fallback: boolean) =>
+    typeof value === 'boolean' ? value : fallback;
+  return {
+    style:
+      input.style === 'block' || input.style === 'bar' || input.style === 'underline'
+        ? input.style
+        : d.style,
+    blink: flag(input.blink, d.blink),
+    trail: flag(input.trail, d.trail),
+    smoothScroll: flag(input.smoothScroll, d.smoothScroll),
+  };
+};
+
+export const loadCursorPreferences = (): TerminalCursorPreferences => {
+  try {
+    return normalizeCursorPreferences(
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.cursor) ?? '{}'),
+    );
+  } catch {
+    return DEFAULT_CURSOR_PREFERENCES;
+  }
+};
+
+export const saveCursorPreferences = (preferences: TerminalCursorPreferences): void => {
+  localStorage.setItem(STORAGE_KEYS.cursor, JSON.stringify(preferences));
+};
 
 export const clampFontSize = (value: number): number =>
   Number.isFinite(value) ? Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value))) : 14;

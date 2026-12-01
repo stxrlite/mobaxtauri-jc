@@ -28,6 +28,17 @@ export interface TerminalTheme {
 
 export type TerminalFontWeight = 'normal' | 'bold';
 
+export type TerminalCursorStyle = 'block' | 'bar' | 'underline';
+
+export interface TerminalCursorPreferences {
+  style: TerminalCursorStyle;
+  blink: boolean;
+  /** Kitty-style smear that follows the cursor when it moves. */
+  trail: boolean;
+  /** Animate scrolling instead of jumping a page at a time. */
+  smoothScroll: boolean;
+}
+
 export interface TerminalFontPreferences {
   family: string;
   size: number;

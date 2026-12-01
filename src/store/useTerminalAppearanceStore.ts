@@ -1,10 +1,17 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
-import type { TerminalFontPreferences, TerminalTheme } from '../types/terminalTheme';
+import type {
+  TerminalCursorPreferences,
+  TerminalFontPreferences,
+  TerminalTheme,
+} from '../types/terminalTheme';
 import {
   clampFontSize,
   clampLineHeight,
+  loadCursorPreferences,
   loadFontPreferences,
+  normalizeCursorPreferences,
+  saveCursorPreferences,
   loadSelectedThemeId,
   saveFontPreferences,
   saveSelectedThemeId,
@@ -16,17 +23,20 @@ interface TerminalAppearanceState {
   /** Explicit user choice, or null to follow the light/dark UI mode. */
   selectedThemeId: string | null;
   fontPreferences: TerminalFontPreferences;
+  cursorPreferences: TerminalCursorPreferences;
   isLoadingThemes: boolean;
 
   fetchThemes: () => Promise<void>;
   selectTheme: (themeId: string | null) => void;
   updateFontPreferences: (changes: Partial<TerminalFontPreferences>) => void;
+  updateCursorPreferences: (changes: Partial<TerminalCursorPreferences>) => void;
 }
 
 export const useTerminalAppearanceStore = create<TerminalAppearanceState>((set, get) => ({
   themes: [],
   selectedThemeId: loadSelectedThemeId(),
   fontPreferences: loadFontPreferences(),
+  cursorPreferences: loadCursorPreferences(),
   isLoadingThemes: false,
 
   fetchThemes: async () => {
@@ -56,5 +66,11 @@ export const useTerminalAppearanceStore = create<TerminalAppearanceState>((set, 
     };
     saveFontPreferences(next);
     set({ fontPreferences: next });
+  },
+
+  updateCursorPreferences: (changes) => {
+    const next = normalizeCursorPreferences({ ...get().cursorPreferences, ...changes });
+    saveCursorPreferences(next);
+    set({ cursorPreferences: next });
   },
 }));

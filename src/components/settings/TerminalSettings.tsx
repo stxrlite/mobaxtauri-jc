@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { useTerminalAppearanceStore } from '../../store/useTerminalAppearanceStore';
 import { useTranslation } from '../../store/useLocaleStore';
-import type { TerminalFontWeight } from '../../types/terminalTheme';
-import { Field, Input, Row, SegmentedControl, Spinner, Text } from '../../ui';
+import type { TerminalCursorStyle, TerminalFontWeight } from '../../types/terminalTheme';
+import { Field, Input, Row, SegmentedControl, Spinner, Switch, Text } from '../../ui';
 import { resolveTerminalTheme } from '../../utils/terminalAppearance';
 import { ChoiceGrid, type ChoiceOption } from './ChoiceGrid';
 import { SettingsCard, SettingsNote, SettingsSection } from './SettingsLayout';
@@ -58,8 +58,53 @@ export default function TerminalSettings() {
         )}
       </SettingsCard>
       <TerminalFontSettings />
+      <TerminalCursorSettings />
       <SettingsNote>{t('terminal.applyNote')}</SettingsNote>
     </SettingsSection>
+  );
+}
+
+function TerminalCursorSettings() {
+  const { t } = useTranslation();
+  const cursor = useTerminalAppearanceStore((state) => state.cursorPreferences);
+  const update = useTerminalAppearanceStore((state) => state.updateCursorPreferences);
+
+  return (
+    <SettingsCard title={t('terminal.cursor.heading')} rows>
+      <Field orientation="horizontal" label={t('terminal.cursor.style')}>
+        <SegmentedControl<TerminalCursorStyle>
+          aria-label={t('terminal.cursor.style')}
+          size="sm"
+          value={cursor.style}
+          onChange={(style) => update({ style })}
+          options={[
+            { value: 'block', label: t('terminal.cursor.block') },
+            { value: 'bar', label: t('terminal.cursor.bar') },
+            { value: 'underline', label: t('terminal.cursor.underline') },
+          ]}
+        />
+      </Field>
+      <Field orientation="horizontal" label={t('terminal.cursor.blink')}>
+        <Switch checked={cursor.blink} onCheckedChange={(blink) => update({ blink })} />
+      </Field>
+      <Field
+        orientation="horizontal"
+        label={t('terminal.cursor.trail')}
+        helper={t('terminal.cursor.trailHelper')}
+      >
+        <Switch checked={cursor.trail} onCheckedChange={(trail) => update({ trail })} />
+      </Field>
+      <Field
+        orientation="horizontal"
+        label={t('terminal.cursor.smoothScroll')}
+        helper={t('terminal.cursor.smoothScrollHelper')}
+      >
+        <Switch
+          checked={cursor.smoothScroll}
+          onCheckedChange={(smoothScroll) => update({ smoothScroll })}
+        />
+      </Field>
+    </SettingsCard>
   );
 }
 

@@ -768,6 +768,18 @@ export const id: Record<TranslationKey, string> = {
   'terminal.weight': 'Ketebalan',
   'terminal.weight.normal': 'Normal',
   'terminal.weight.bold': 'Tebal',
+  'terminal.cursor.heading': 'Kursor',
+  'terminal.cursor.style': 'Bentuk kursor',
+  'terminal.cursor.block': 'Blok',
+  'terminal.cursor.bar': 'Garis',
+  'terminal.cursor.underline': 'Garis bawah',
+  'terminal.cursor.blink': 'Berkedip',
+  'terminal.cursor.trail': 'Jejak kursor',
+  'terminal.cursor.trailHelper':
+    'Jejak singkat mengikuti kursor saat bergerak, seperti kitty. Mati saat animasi dikurangi.',
+  'terminal.cursor.smoothScroll': 'Gulir halus',
+  'terminal.cursor.smoothScrollHelper':
+    'Meluncur melalui output alih-alih melompat. Mati saat animasi dikurangi.',
   'terminal.fontFamily': 'Jenis font',
   'terminal.scrollback': 'Jumlah baris gulir',
   'ssh.trustedHosts.heading': 'Host tepercaya',

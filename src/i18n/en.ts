@@ -771,6 +771,18 @@ export const en = {
   'terminal.weight': 'Weight',
   'terminal.weight.normal': 'Normal',
   'terminal.weight.bold': 'Bold',
+  'terminal.cursor.heading': 'Cursor',
+  'terminal.cursor.style': 'Cursor shape',
+  'terminal.cursor.block': 'Block',
+  'terminal.cursor.bar': 'Bar',
+  'terminal.cursor.underline': 'Underline',
+  'terminal.cursor.blink': 'Blink',
+  'terminal.cursor.trail': 'Cursor trail',
+  'terminal.cursor.trailHelper':
+    'A short smear follows the cursor as it moves, like kitty. Off when animations are reduced.',
+  'terminal.cursor.smoothScroll': 'Smooth scrolling',
+  'terminal.cursor.smoothScrollHelper':
+    'Glide through output instead of jumping. Off when animations are reduced.',
   'terminal.fontFamily': 'Font family',
   'terminal.scrollback': 'Scrollback lines',
   'ssh.trustedHosts.heading': 'Trusted hosts',
