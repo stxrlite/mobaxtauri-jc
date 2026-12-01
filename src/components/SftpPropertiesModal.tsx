@@ -1,19 +1,24 @@
 import React, { useState } from 'react';
-import { Button, Checkbox, HStack, Input, Stack, Text, VStack } from '@chakra-ui/react';
+import { motion } from 'motion/react';
+import { LuFile, LuFolder } from 'react-icons/lu';
 import { invoke } from '@tauri-apps/api/core';
-import {
-  DialogRoot,
-  DialogContent,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
-  DialogTitle,
-  DialogCloseTrigger,
-} from './ui/dialog';
+import type { TranslationKey } from '../i18n/en';
 import { useTranslation } from '../store/useLocaleStore';
 import type { SftpFile } from '../store/useSftpStore';
 import { formatFileSize } from '../utils/formatFileSize';
-import { toaster } from './ui/toaster';
+import {
+  BentoCard,
+  BentoGrid,
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  Input,
+  Text,
+  staggerOnMount,
+  staggerVariants,
+  toaster,
+} from '../ui';
 import {
   formatOctalMode,
   modeToPermissions,
@@ -21,6 +26,7 @@ import {
   permissionsToMode,
   type PermissionKey,
 } from '../utils/sftpPermissions';
+import styles from './SftpPropertiesModal.module.css';
 
 interface SftpPropertiesModalProps {
   isOpen: boolean;
@@ -31,8 +37,11 @@ interface SftpPropertiesModalProps {
   onSaved: () => void;
 }
 
+/** Placeholder for values the listing does not have. */
+const EMPTY = '-';
+
 const formatMtime = (secs: number | null): string => {
-  if (!secs) return '—';
+  if (!secs) return EMPTY;
   return new Date(secs * 1000).toLocaleString(undefined, {
     year: 'numeric',
     month: '2-digit',
@@ -42,17 +51,23 @@ const formatMtime = (secs: number | null): string => {
   });
 };
 
-const PERMISSION_ROWS: { group: 'owner' | 'group' | 'other'; keys: PermissionKey[] }[] = [
+const PERMISSION_COLUMNS: TranslationKey[] = [
+  'sftp.permissions.read',
+  'sftp.permissions.write',
+  'sftp.permissions.execute',
+];
+
+const PERMISSION_ROWS: { group: TranslationKey; keys: PermissionKey[] }[] = [
   {
-    group: 'owner',
+    group: 'sftp.permissions.owner',
     keys: ['ownerRead', 'ownerWrite', 'ownerExecute'],
   },
   {
-    group: 'group',
+    group: 'sftp.permissions.group',
     keys: ['groupRead', 'groupWrite', 'groupExecute'],
   },
   {
-    group: 'other',
+    group: 'sftp.permissions.other',
     keys: ['otherRead', 'otherWrite', 'otherExecute'],
   },
 ];
@@ -136,134 +151,129 @@ const SftpPropertiesModal: React.FC<SftpPropertiesModalProps> = ({
     }
   };
 
+  const owner = file.uid === null ? EMPTY : `${file.uid}${file.gid === null ? '' : `:${file.gid}`}`;
+  const factSpan = file.is_dir ? 6 : 4;
+
   return (
-    <DialogRoot
+    <Dialog
       open={isOpen}
-      onOpenChange={(event) => !event.open && onClose()}
+      onClose={onClose}
       size="md"
-      placement="center"
+      title={t('sftp.properties.title')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" loading={isSaving} onClick={() => void save()}>
+            {t('sftp.properties.save')}
+          </Button>
+        </>
+      }
     >
-      <DialogContent bg="bg.panel" borderColor="border.subtle">
-        <DialogHeader>
-          <DialogTitle color="fg.default">{t('sftp.properties.title')}</DialogTitle>
-        </DialogHeader>
-        <DialogBody pb={2}>
-          <Stack gap={3}>
-            <VStack align="stretch" gap={1}>
-              <Text fontSize="12px" fontWeight="600" color="fg.default" lineClamp={2}>
-                {file.name}
-              </Text>
-              <Text fontSize="10px" color="fg.muted" fontFamily="monospace" wordBreak="break-all">
-                {filePath}
-              </Text>
-            </VStack>
+      <div className={styles.identity}>
+        {file.is_dir ? (
+          <LuFolder className={styles.entryIcon} aria-hidden />
+        ) : (
+          <LuFile className={styles.entryIcon} aria-hidden />
+        )}
+        <div className={styles.identityText}>
+          <Text weight="semibold" className={styles.wrap}>
+            {file.name}
+          </Text>
+          <Text size="xs" tone="subtle" mono className={styles.wrap}>
+            {filePath}
+          </Text>
+        </div>
+      </div>
 
-            <Stack gap={1}>
-              <PropertyRow label={t('sftp.properties.type')}>
-                {file.is_dir ? t('sftp.properties.type.folder') : t('sftp.properties.type.file')}
-              </PropertyRow>
-              {!file.is_dir && (
-                <PropertyRow label={t('sftp.properties.size')}>
-                  {formatFileSize(file.size)}
-                </PropertyRow>
-              )}
-              <PropertyRow label={t('sftp.properties.owner')}>
-                {file.uid === null ? '—' : `${file.uid}${file.gid === null ? '' : `:${file.gid}`}`}
-              </PropertyRow>
-              <PropertyRow label={t('sftp.properties.modified')}>
-                {formatMtime(file.modified)}
-              </PropertyRow>
-              <PropertyRow label={t('sftp.properties.currentPermissions')}>
-                <Text as="span" fontFamily="monospace">
-                  {file.permissions}
-                </Text>
-              </PropertyRow>
-            </Stack>
-
-            <Stack gap={2}>
-              <Text fontSize="12px" fontWeight="600" color="fg.default">
-                {t('sftp.properties.permissions')}
+      <motion.div variants={staggerVariants(0.04)} {...staggerOnMount}>
+        <BentoGrid gap={3}>
+          <BentoCard colSpan={factSpan} padding={3} title={t('sftp.properties.type')}>
+            <Text size="sm">
+              {file.is_dir ? t('sftp.properties.type.folder') : t('sftp.properties.type.file')}
+            </Text>
+          </BentoCard>
+          {!file.is_dir && (
+            <BentoCard colSpan={4} padding={3} title={t('sftp.properties.size')}>
+              <Text size="sm" tabular>
+                {formatFileSize(file.size)}
               </Text>
-              <HStack gap={3} align="flex-start">
-                <Input
-                  size="sm"
-                  w="90px"
-                  value={octal}
-                  onChange={(event) => changeOctal(event.target.value)}
-                  aria-label={t('sftp.properties.octal')}
-                  fontFamily="monospace"
-                />
-                <VStack align="stretch" gap={1} flex={1}>
-                  {PERMISSION_ROWS.map((row) => (
-                    <HStack key={row.group} gap={3} justify="space-between">
-                      <Text fontSize="11px" color="fg.muted" minW="48px">
-                        {t(`sftp.permissions.${row.group}` as const)}
-                      </Text>
-                      <HStack gap={3}>
-                        {row.keys.map((key) => {
-                          const label = key.endsWith('Read')
-                            ? 'sftp.permissions.read'
-                            : key.endsWith('Write')
-                              ? 'sftp.permissions.write'
-                              : 'sftp.permissions.execute';
-                          return (
-                            <Checkbox.Root
-                              key={key}
-                              size="sm"
-                              checked={checks[key]}
-                              onCheckedChange={(details) =>
-                                togglePermission(key, details.checked === true)
-                              }
-                            >
-                              <Checkbox.HiddenInput />
-                              <Checkbox.Control />
-                              <Checkbox.Label fontSize="11px" color="fg.default">
-                                {t(label)}
-                              </Checkbox.Label>
-                            </Checkbox.Root>
-                          );
+            </BentoCard>
+          )}
+          <BentoCard colSpan={factSpan} padding={3} title={t('sftp.properties.owner')}>
+            <Text size="sm" mono>
+              {owner}
+            </Text>
+          </BentoCard>
+          <BentoCard colSpan={6} padding={3} title={t('sftp.properties.modified')}>
+            <Text size="sm" tabular>
+              {formatMtime(file.modified)}
+            </Text>
+          </BentoCard>
+          <BentoCard colSpan={6} padding={3} title={t('sftp.properties.currentPermissions')}>
+            <Text size="sm" mono>
+              {file.permissions}
+            </Text>
+          </BentoCard>
+        </BentoGrid>
+      </motion.div>
+
+      <section className={styles.permissions}>
+        <Text as="h3" size="sm" weight="semibold" className={styles.heading}>
+          {t('sftp.properties.permissions')}
+        </Text>
+        <div className={styles.editor}>
+          <table className={styles.matrix}>
+            <thead>
+              <tr>
+                <td />
+                {PERMISSION_COLUMNS.map((column) => (
+                  <th key={column} scope="col" className={styles.columnHeader}>
+                    {t(column)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {PERMISSION_ROWS.map((row) => (
+                <tr key={row.group}>
+                  <th scope="row" className={styles.rowHeader}>
+                    {t(row.group)}
+                  </th>
+                  {row.keys.map((key, index) => (
+                    <td key={key} className={styles.cell}>
+                      <Checkbox
+                        checked={checks[key]}
+                        onCheckedChange={(checked) => togglePermission(key, checked)}
+                        aria-label={t('sftp.permissions.cell', {
+                          permission: t(PERMISSION_COLUMNS[index]),
+                          group: t(row.group),
                         })}
-                      </HStack>
-                    </HStack>
+                      />
+                    </td>
                   ))}
-                </VStack>
-              </HStack>
-              {error && (
-                <Text fontSize="11px" color="red.fg" role="alert">
-                  {error}
-                </Text>
-              )}
-            </Stack>
-          </Stack>
-        </DialogBody>
-        <DialogFooter>
-          <HStack gap={2}>
-            <Button size="sm" variant="ghost" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button size="sm" colorPalette="blue" loading={isSaving} onClick={() => void save()}>
-              {t('sftp.properties.save')}
-            </Button>
-          </HStack>
-        </DialogFooter>
-        <DialogCloseTrigger />
-      </DialogContent>
-    </DialogRoot>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <Field label={t('sftp.properties.octal')} className={styles.octal}>
+            <Input
+              mono
+              value={octal}
+              invalid={Boolean(error)}
+              onChange={(event) => changeOctal(event.target.value)}
+            />
+          </Field>
+        </div>
+        {error && (
+          <Text as="p" size="xs" tone="danger" role="alert" className={styles.error}>
+            {error}
+          </Text>
+        )}
+      </section>
+    </Dialog>
   );
 };
-
-const PropertyRow: React.FC<{ label: string; children: React.ReactNode }> = ({
-  label,
-  children,
-}) => (
-  <HStack justify="space-between" align="flex-start" gap={3}>
-    <Text fontSize="11px" color="fg.muted">
-      {label}
-    </Text>
-    <Text fontSize="11px" color="fg.default" textAlign="right">
-      {children}
-    </Text>
-  </HStack>
-);
 
 export default SftpPropertiesModal;
