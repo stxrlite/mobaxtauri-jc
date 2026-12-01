@@ -1,24 +1,53 @@
-import React, { useState } from 'react';
+import React, { useId, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { LuFolderOpen } from 'react-icons/lu';
 import { open } from '@tauri-apps/plugin-dialog';
-import { Stack, Input, Button, HStack, Text } from '@chakra-ui/react';
+import type { TranslationKey } from '../i18n/en';
 import { Session, useSessionStore } from '../store/useSessionStore';
 import { useCredentialStore, VAULT_MASTER_PASSWORD_REQUIRED } from '../store/useCredentialStore';
-import {
-  DialogRoot,
-  DialogContent,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
-  DialogTitle,
-  DialogCloseTrigger,
-} from './ui/dialog';
-import { Field } from './ui/field';
 import PromptModal from './PromptModal';
 import { useTranslation } from '../store/useLocaleStore';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  Field,
+  Heading,
+  Input,
+  Row,
+  SegmentedControl,
+  Select,
+  Switch,
+  Text,
+  cx,
+  riseVariants,
+  tweenFast,
+  type SegmentOption,
+  type SelectOption,
+} from '../ui';
+import styles from './NewSessionModal.module.css';
 
 /** The backend needs the vault master password (no OS keychain). */
 const isMasterPasswordRequired = (error: unknown): boolean =>
   String(error).includes(VAULT_MASTER_PASSWORD_REQUIRED);
+
+type AuthMethod = 'password' | 'key' | 'agent';
+type TagValue = NonNullable<Session['tag']> | '';
+type EnvironmentTag = 'prod' | 'staging' | 'dev';
+
+const ENVIRONMENT_TAGS: EnvironmentTag[] = ['prod', 'staging', 'dev'];
+
+const TAG_LABELS: Record<EnvironmentTag, TranslationKey> = {
+  prod: 'session.tag.prod',
+  staging: 'session.tag.staging',
+  dev: 'session.tag.dev',
+};
+
+const TAG_DOTS: Record<EnvironmentTag, string> = {
+  prod: styles.dotDanger,
+  staging: styles.dotWarning,
+  dev: styles.dotSuccess,
+};
 
 interface NewSessionModalProps {
   isOpen: boolean;
@@ -26,6 +55,18 @@ interface NewSessionModalProps {
   editingSession?: Session;
   /** Pre-fills the form from this session but always creates a new one. */
   duplicateSource?: Session;
+}
+
+function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <section className={styles.section} aria-labelledby={headingId}>
+      <Heading level={3} size="md" id={headingId}>
+        {title}
+      </Heading>
+      {children}
+    </section>
+  );
 }
 
 const NewSessionModal: React.FC<NewSessionModalProps> = ({
@@ -36,6 +77,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
 }) => {
   const source = duplicateSource ?? editingSession;
   const { t } = useTranslation();
+  const formId = useId();
   const [host, setHost] = useState('');
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
@@ -70,7 +112,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
   const updateSession = useSessionStore((state) => state.updateSession);
 
   // Reset the form during render whenever the dialog opens or the source
-  // session (edited or duplicated) changes — the recognized alternative to
+  // session (edited or duplicated) changes, the recognized alternative to
   // state-syncing effects.
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   const [prevSource, setPrevSource] = useState(source);
@@ -112,6 +154,13 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
       }
     }
   }
+
+  // The agent wins over a key path, matching how the form is submitted.
+  const authMethod: AuthMethod = useAgent ? 'agent' : usePrivateKey ? 'key' : 'password';
+  const selectAuthMethod = (method: AuthMethod) => {
+    setUseAgent(method === 'agent');
+    if (method !== 'agent') setUsePrivateKey(method === 'key');
+  };
 
   // Saves the password and finishes the form. `masterPassword` is set when
   // the OS keychain is unavailable and the vault needs its master password;
@@ -230,357 +279,241 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
     void submitForm(values.password, pending.sessionId);
   };
 
+  const browseForKey = async () => {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+    });
+    if (selected && typeof selected === 'string') {
+      setPrivateKeyPath(selected);
+    }
+  };
+
+  const authOptions: SegmentOption<AuthMethod>[] = [
+    { value: 'password', label: t('session.auth.password') },
+    { value: 'key', label: t('session.auth.key') },
+    { value: 'agent', label: t('session.auth.agent') },
+  ];
+
+  const folderOptions: SelectOption<string>[] = [
+    { value: '', label: t('session.uncategorized') },
+    ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+  ];
+
+  const tagOptions: SelectOption<TagValue>[] = [
+    { value: '', label: t('session.tag.none') },
+    ...ENVIRONMENT_TAGS.map((value) => ({
+      value,
+      textValue: t(TAG_LABELS[value]),
+      label: (
+        <span className={styles.tagOption}>
+          <span className={cx(styles.dot, TAG_DOTS[value])} aria-hidden />
+          {t(TAG_LABELS[value])}
+        </span>
+      ),
+    })),
+  ];
+
+  const jumpOptions: SelectOption<string>[] = [
+    { value: '', label: t('session.jumpDirect') },
+    ...jumpCandidates.map((candidate) => ({
+      value: candidate.id,
+      label: candidate.name,
+      description: `${candidate.user}@${candidate.host}`,
+    })),
+  ];
+
+  const title = duplicateSource
+    ? t('session.duplicate')
+    : editingSession
+      ? t('session.edit')
+      : t('session.new');
+
   return (
-    <DialogRoot
-      open={isOpen}
-      onOpenChange={(e) => !e.open && onClose()}
-      size="sm"
-      placement="center"
-    >
-      <DialogContent bg="bg.panel" borderColor="border.subtle">
-        <DialogHeader>
-          <DialogTitle color="fg.default">
-            {duplicateSource
-              ? t('session.duplicate')
-              : editingSession
-                ? t('session.edit')
-                : t('session.new')}
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog
+        open={isOpen}
+        onClose={onClose}
+        size="lg"
+        title={title}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose} disabled={isConnecting}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="primary" type="submit" form={formId} loading={isConnecting}>
+              {duplicateSource
+                ? t('session.create')
+                : editingSession
+                  ? t('session.saveChanges')
+                  : t('session.connect')}
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} className={styles.form} onSubmit={handleSubmit}>
+          {saveError && (
+            <div role="alert" className={styles.error}>
+              {saveError}
+            </div>
+          )}
 
-        <DialogBody pb={6}>
-          <form id="session-form" onSubmit={handleSubmit}>
-            <Stack gap={4}>
-              {saveError && (
-                <Text fontSize="12px" color="red.fg" bg="red.subtle" p={2} borderRadius="md">
-                  {saveError}
-                </Text>
-              )}
-              <Field label={t('session.name')}>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t('session.namePlaceholder')}
-                  size="sm"
-                />
-              </Field>
-
-              <Field label={t('session.folder')}>
-                <select
-                  value={folderId || ''}
-                  onChange={(e) => setFolderId(e.target.value || null)}
-                  style={{
-                    width: '100%',
-                    height: '32px',
-                    backgroundColor: 'transparent',
-                    border: '1px solid',
-                    borderColor: 'var(--chakra-colors-border-subtle)',
-                    borderRadius: '4px',
-                    padding: '0 8px',
-                    fontSize: '14px',
-                    color: 'inherit',
-                    outline: 'none',
-                  }}
-                >
-                  <option value="" style={{ background: 'var(--chakra-colors-bg-panel)' }}>
-                    {t('session.uncategorized')}
-                  </option>
-                  {folders.map((f) => (
-                    <option
-                      key={f.id}
-                      value={f.id}
-                      style={{ background: 'var(--chakra-colors-bg-panel)' }}
-                    >
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label={t('session.tag')}>
-                <select
-                  value={tag || ''}
-                  onChange={(e) => setTag((e.target.value as Session['tag']) || undefined)}
-                  style={{
-                    width: '100%',
-                    height: '32px',
-                    backgroundColor: 'transparent',
-                    border: '1px solid',
-                    borderColor: 'var(--chakra-colors-border-subtle)',
-                    borderRadius: '4px',
-                    padding: '0 8px',
-                    fontSize: '14px',
-                    color: 'inherit',
-                    outline: 'none',
-                  }}
-                >
-                  <option value="" style={{ background: 'var(--chakra-colors-bg-panel)' }}>
-                    {t('session.tag.none')}
-                  </option>
-                  <option
-                    value="prod"
-                    style={{
-                      background: 'var(--chakra-colors-bg-panel)',
-                      color: 'var(--chakra-colors-red-400)',
-                    }}
-                  >
-                    {t('session.tag.prod')}
-                  </option>
-                  <option
-                    value="staging"
-                    style={{
-                      background: 'var(--chakra-colors-bg-panel)',
-                      color: 'var(--chakra-colors-orange-400)',
-                    }}
-                  >
-                    {t('session.tag.staging')}
-                  </option>
-                  <option
-                    value="dev"
-                    style={{
-                      background: 'var(--chakra-colors-bg-panel)',
-                      color: 'var(--chakra-colors-green-400)',
-                    }}
-                  >
-                    {t('session.tag.dev')}
-                  </option>
-                </select>
-              </Field>
-
+          <FormSection title={t('session.section.connection')}>
+            <div className={styles.hostRow}>
               <Field label={t('session.host')} required>
                 <Input
+                  data-autofocus
                   value={host}
                   onChange={(e) => setHost(e.target.value)}
                   placeholder={t('session.hostPlaceholder')}
-                  size="sm"
                   required
                 />
               </Field>
-
-              <HStack gap={4} align="flex-start">
-                <Field label={t('session.username')} flex={1} required>
-                  <Input
-                    value={user}
-                    onChange={(e) => setUser(e.target.value)}
-                    placeholder="root"
-                    size="sm"
-                    required
-                  />
-                </Field>
-                <Field label={t('session.port')} w="80px" required>
-                  <Input
-                    type="number"
-                    value={port}
-                    onChange={(e) => setPort(parseInt(e.target.value))}
-                    size="sm"
-                    required
-                  />
-                </Field>
-              </HStack>
-
-              <Field label={t('session.jump')}>
-                <select
+              <Field label={t('session.port')} required>
+                <Input
+                  type="number"
+                  mono
+                  value={port}
+                  onChange={(e) => setPort(parseInt(e.target.value))}
+                  required
+                />
+              </Field>
+            </div>
+            <div className={styles.grid}>
+              <Field label={t('session.username')} required>
+                <Input
+                  value={user}
+                  onChange={(e) => setUser(e.target.value)}
+                  placeholder="root"
+                  required
+                />
+              </Field>
+              <Field label={t('session.jump')} helper={t('session.jumpHelper')}>
+                <Select
                   aria-label={t('session.jumpAria')}
                   value={jumpSessionId ?? ''}
-                  onChange={(event) => setJumpSessionId(event.target.value || null)}
-                  style={{
-                    width: '100%',
-                    height: '32px',
-                    backgroundColor: 'transparent',
-                    border: '1px solid',
-                    borderColor: 'var(--chakra-colors-border-subtle)',
-                    borderRadius: '4px',
-                    padding: '0 8px',
-                    fontSize: '14px',
-                    color: 'inherit',
-                    outline: 'none',
-                  }}
-                >
-                  <option value="" style={{ background: 'var(--chakra-colors-bg-panel)' }}>
-                    {t('session.jumpDirect')}
-                  </option>
-                  {jumpCandidates.map((candidate) => (
-                    <option
-                      key={candidate.id}
-                      value={candidate.id}
-                      style={{ background: 'var(--chakra-colors-bg-panel)' }}
-                    >
-                      {candidate.name} ({candidate.user}@{candidate.host})
-                    </option>
-                  ))}
-                </select>
-                <Text fontSize="11px" color="fg.muted" mt={1}>
-                  {t('session.jumpHelper')}
-                </Text>
-              </Field>
-
-              <HStack gap={2} mt={2}>
-                <input
-                  type="checkbox"
-                  id="use-ssh-agent"
-                  checked={useAgent}
-                  onChange={(e) => setUseAgent(e.target.checked)}
+                  onChange={(value) => setJumpSessionId(value || null)}
+                  options={jumpOptions}
                 />
-                <label htmlFor="use-ssh-agent" style={{ fontSize: '14px', cursor: 'pointer' }}>
-                  {t('session.useAgent')}
-                </label>
-              </HStack>
+              </Field>
+            </div>
+          </FormSection>
 
-              {useAgent ? (
-                <Text fontSize="12px" color="fg.muted" pl={6}>
-                  {t('session.agentHelper')}
-                </Text>
-              ) : (
-                <>
-                  <HStack gap={2} mt={2}>
-                    <input
-                      type="checkbox"
-                      id="use-private-key"
-                      checked={usePrivateKey}
-                      onChange={(e) => setUsePrivateKey(e.target.checked)}
-                    />
-                    <label
-                      htmlFor="use-private-key"
-                      style={{ fontSize: '14px', cursor: 'pointer' }}
-                    >
-                      {t('session.useKey')}
-                    </label>
-                  </HStack>
-
-                  {usePrivateKey ? (
-                    <Field label={t('session.keyPath')} required>
-                      <HStack w="full">
-                        <Input
-                          value={privateKeyPath}
-                          onChange={(e) => setPrivateKeyPath(e.target.value)}
-                          placeholder="/path/to/id_rsa"
-                          size="sm"
-                          flex={1}
-                          required
-                        />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={async () => {
-                            const selected = await open({
-                              multiple: false,
-                              directory: false,
-                            });
-                            if (selected && typeof selected === 'string') {
-                              setPrivateKeyPath(selected);
-                            }
-                          }}
-                        >
-                          {t('session.browse')}
-                        </Button>
-                      </HStack>
+          <FormSection title={t('session.section.auth')}>
+            <SegmentedControl
+              aria-label={t('session.authMethod')}
+              fullWidth
+              value={authMethod}
+              onChange={selectAuthMethod}
+              options={authOptions}
+            />
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={authMethod}
+                className={styles.authPanel}
+                variants={riseVariants}
+                initial="hidden"
+                animate="visible"
+                exit={{ opacity: 0, transition: tweenFast }}
+              >
+                {authMethod === 'agent' && (
+                  <Text size="sm" tone="muted">
+                    {t('session.agentHelper')}
+                  </Text>
+                )}
+                {authMethod === 'key' && (
+                  <Row gap={2} align="end">
+                    <Field label={t('session.keyPath')} required className={styles.grow}>
+                      <Input
+                        mono
+                        value={privateKeyPath}
+                        onChange={(e) => setPrivateKeyPath(e.target.value)}
+                        placeholder="/path/to/id_rsa"
+                        required
+                      />
                     </Field>
-                  ) : (
-                    <Stack gap={2}>
-                      <Field
-                        label={t('session.password')}
-                        helperText={
-                          editingSession?.savePassword
-                            ? t('session.passwordKeep')
-                            : t('session.passwordEmpty')
-                        }
-                      >
-                        <Input
-                          type="password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          size="sm"
-                        />
-                      </Field>
-                      <HStack gap={2} mt={1}>
-                        <input
-                          type="checkbox"
-                          id="save-password"
-                          checked={savePassword}
-                          onChange={(e) => setSavePassword(e.target.checked)}
-                        />
-                        <label
-                          htmlFor="save-password"
-                          style={{
-                            fontSize: '13px',
-                            cursor: 'pointer',
-                            color: 'var(--chakra-colors-fg-muted)',
-                          }}
-                        >
-                          {t('session.savePassword')}
-                        </label>
-                      </HStack>
-                    </Stack>
-                  )}
-                </>
-              )}
+                    <Button variant="secondary" icon={LuFolderOpen} onClick={browseForKey}>
+                      {t('session.browse')}
+                    </Button>
+                  </Row>
+                )}
+                {authMethod === 'password' && (
+                  <>
+                    <Field
+                      label={t('session.password')}
+                      helper={
+                        editingSession?.savePassword
+                          ? t('session.passwordKeep')
+                          : t('session.passwordEmpty')
+                      }
+                    >
+                      <Input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </Field>
+                    <Checkbox
+                      checked={savePassword}
+                      onCheckedChange={setSavePassword}
+                      label={t('session.savePassword')}
+                    />
+                  </>
+                )}
+              </motion.div>
+            </AnimatePresence>
+            <Switch
+              checked={allowKeyboardInteractive}
+              onCheckedChange={setAllowKeyboardInteractive}
+              label={t('session.allowKbi')}
+              description={t('session.allowKbiHelper')}
+            />
+          </FormSection>
 
-              <HStack gap={2} mt={2}>
-                <input
-                  type="checkbox"
-                  id="allow-keyboard-interactive"
-                  checked={allowKeyboardInteractive}
-                  onChange={(event) => setAllowKeyboardInteractive(event.target.checked)}
-                />
-                <label
-                  htmlFor="allow-keyboard-interactive"
-                  style={{ fontSize: '14px', cursor: 'pointer' }}
-                >
-                  {t('session.allowKbi')}
-                </label>
-              </HStack>
-              <Text fontSize="12px" color="fg.muted" pl={6}>
-                {t('session.allowKbiHelper')}
-              </Text>
-
-              <HStack gap={2} mt={2}>
-                <input
-                  type="checkbox"
-                  id="log-session-output"
-                  checked={logOutput}
-                  onChange={(event) => setLogOutput(event.target.checked)}
-                />
-                <label htmlFor="log-session-output" style={{ fontSize: '14px', cursor: 'pointer' }}>
-                  {t('session.logOutput')}
-                </label>
-              </HStack>
-              <Text fontSize="12px" color="fg.muted" pl={6}>
-                {t('session.logOutputHelper')}
-              </Text>
-
-              <Field label={t('session.startup')} helperText={t('session.startupHelper')}>
-                <Input
-                  value={startupCommand}
-                  onChange={(e) => setStartupCommand(e.target.value)}
-                  placeholder={t('session.startupPlaceholder')}
-                  size="sm"
-                  fontFamily="monospace"
+          <FormSection title={t('session.section.organize')}>
+            <Field label={t('session.name')}>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={t('session.namePlaceholder')}
+              />
+            </Field>
+            <div className={styles.grid}>
+              <Field label={t('session.folder')}>
+                <Select
+                  value={folderId ?? ''}
+                  onChange={(value) => setFolderId(value || null)}
+                  options={folderOptions}
                 />
               </Field>
-            </Stack>
-          </form>
-        </DialogBody>
+              <Field label={t('session.tag')}>
+                <Select
+                  value={tag ?? ''}
+                  onChange={(value) => setTag(value || undefined)}
+                  options={tagOptions}
+                />
+              </Field>
+            </div>
+          </FormSection>
 
-        <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={isConnecting}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type="submit"
-            form="session-form"
-            colorPalette="blue"
-            size="sm"
-            loading={isConnecting}
-          >
-            {duplicateSource
-              ? t('session.create')
-              : editingSession
-                ? t('session.saveChanges')
-                : t('session.connect')}
-          </Button>
-        </DialogFooter>
-        <DialogCloseTrigger />
-      </DialogContent>
+          <FormSection title={t('session.section.advanced')}>
+            <Field label={t('session.startup')} helper={t('session.startupHelper')}>
+              <Input
+                mono
+                value={startupCommand}
+                onChange={(e) => setStartupCommand(e.target.value)}
+                placeholder={t('session.startupPlaceholder')}
+              />
+            </Field>
+            <Switch
+              checked={logOutput}
+              onCheckedChange={setLogOutput}
+              label={t('session.logOutput')}
+              description={t('session.logOutputHelper')}
+            />
+          </FormSection>
+        </form>
+      </Dialog>
 
       <PromptModal
         isOpen={masterPasswordPrompt !== null}
@@ -596,7 +529,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
         onConfirm={handleMasterPasswordConfirm}
         onClose={() => setMasterPasswordPrompt(null)}
       />
-    </DialogRoot>
+    </>
   );
 };
 
