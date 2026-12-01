@@ -418,7 +418,8 @@ async fn ssh_connect(
             Some(Ok(res)) => res,
             Some(Err(e)) => {
                 log::error!("Connection error: {}", e);
-                let message = format!("Connection failed: {e}");
+                // The reason alone: the UI already labels it "Connection failed".
+                let message = e.to_string();
                 emit_ssh_session_state(
                     &app_handle,
                     session_id,
