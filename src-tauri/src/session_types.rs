@@ -18,7 +18,9 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Deserialize)]
+/// Connect payload from the frontend. `Debug` is implemented by hand so the
+/// password and key passphrase can never reach a log through `{:?}`.
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshConnectRequest {
     pub session_id: String,
@@ -52,6 +54,39 @@ pub struct SshConnectRequest {
     pub log_output: bool,
     #[serde(default = "default_connection_timeout_secs")]
     pub connection_timeout_secs: u64,
+}
+
+/// Stand-in printed for a secret field that holds a value.
+const REDACTED: &str = "<redacted>";
+
+fn redacted(secret: &Option<String>) -> Option<&'static str> {
+    secret.as_ref().map(|_| REDACTED)
+}
+
+impl std::fmt::Debug for SshConnectRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SshConnectRequest")
+            .field("session_id", &self.session_id)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.user)
+            .field("password", &redacted(&self.password))
+            .field("private_key_path", &self.private_key_path)
+            .field("key_passphrase", &redacted(&self.key_passphrase))
+            .field("use_saved_credential", &self.use_saved_credential)
+            .field("credential_session_id", &self.credential_session_id)
+            .field("use_agent", &self.use_agent)
+            .field(
+                "allow_keyboard_interactive",
+                &self.allow_keyboard_interactive,
+            )
+            .field("jump_session_id", &self.jump_session_id)
+            .field("startup_command", &self.startup_command)
+            .field("log_output", &self.log_output)
+            .field("connection_timeout_secs", &self.connection_timeout_secs)
+            .finish()
+    }
 }
 
 impl SshConnectRequest {
@@ -212,6 +247,20 @@ mod tests {
         assert_eq!(request.credential_session_id, None);
         assert!(request.allow_keyboard_interactive);
         assert!(!request.log_output, "session logging is opt-in");
+    }
+
+    #[test]
+    fn debug_output_redacts_secrets() {
+        let mut request = connect_request(15);
+        request.password = Some("hunter2-password".into());
+        request.key_passphrase = Some("hunter2-passphrase".into());
+
+        let printed = format!("{request:?}");
+
+        assert!(!printed.contains("hunter2"), "{printed}");
+        assert!(printed.contains("<redacted>"), "{printed}");
+        assert!(printed.contains("example.com"), "{printed}");
+        assert!(format!("{:?}", connect_request(15)).contains("password: None"));
     }
 
     #[test]
