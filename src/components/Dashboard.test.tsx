@@ -3,9 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { useSessionStore, type Session } from '../store/useSessionStore';
 
-// OSIcon still draws through Chakra; the dashboard only needs a placeholder.
-vi.mock('./OSIcon', () => ({ default: () => <span aria-hidden /> }));
-
 const initialState = useSessionStore.getState();
 
 const sessions: Session[] = [

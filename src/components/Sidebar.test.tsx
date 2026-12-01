@@ -12,9 +12,6 @@ vi.mock('../hooks/useExportImport', () => ({
   useExportImport: () => ({ handleExport: vi.fn() }),
 }));
 
-// OSIcon still renders a Chakra icon, which needs the Chakra provider.
-vi.mock('./OSIcon', () => ({ default: () => null }));
-
 const mockedUseSessionStore = useSessionStore as unknown as Mock & { getState: Mock };
 
 const sessions = [

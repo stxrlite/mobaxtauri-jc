@@ -1,0 +1,6 @@
+/* A plain glyph: no frame, tile, or background behind it. */
+.icon {
+  flex-shrink: 0;
+  width: var(--os-icon-size);
+  height: var(--os-icon-size);
+}
