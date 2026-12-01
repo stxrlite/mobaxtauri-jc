@@ -126,6 +126,44 @@ describe('Dialog', () => {
     opener.remove();
   });
 
+  it('lets an open select inside claim Escape before the dialog', async () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Settings">
+        <Select
+          aria-label="Mode"
+          value="a"
+          onChange={vi.fn()}
+          options={[
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ]}
+        />
+      </Dialog>,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Mode' });
+    fireEvent.click(trigger);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape that a control prevented only when unclaimed', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open onClose={onClose} title="Shortcuts">
+        <input aria-label="Recorder" onKeyDown={(event) => event.preventDefault()} />
+      </Dialog>,
+    );
+    fireEvent.keyDown(screen.getByLabelText('Recorder'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('renders nothing when closed', () => {
     render(<Dialog open={false} onClose={vi.fn()} title="Hidden" />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

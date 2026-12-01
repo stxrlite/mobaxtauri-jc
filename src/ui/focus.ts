@@ -57,7 +57,9 @@ export const useFocusTrap = (
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTopLayer(layer)) return;
       const escape = onEscapeRef.current;
-      if (event.key === 'Escape' && escape) {
+      // Controls that own Escape (an open select, a shortcut recorder)
+      // handle it first and stop or prevent it; only unclaimed presses close.
+      if (event.key === 'Escape' && escape && !event.defaultPrevented) {
         event.stopPropagation();
         escape();
         return;
@@ -81,10 +83,11 @@ export const useFocusTrap = (
       }
     };
 
-    document.addEventListener('keydown', onKeyDown, true);
+    // Bubble phase, so controls inside the layer see the key first.
+    document.addEventListener('keydown', onKeyDown);
     return () => {
       cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keydown', onKeyDown);
       const index = layerStack.indexOf(layer);
       if (index >= 0) layerStack.splice(index, 1);
       if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
