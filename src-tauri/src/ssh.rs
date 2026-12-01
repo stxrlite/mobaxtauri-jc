@@ -322,7 +322,10 @@ const MAX_KEYBOARD_INTERACTIVE_ROUNDS: usize = 10;
 
 /// Drives the keyboard-interactive challenge loop. Each `InfoRequest`
 /// becomes a UI prompt; password/OTP responses stay in the webview until
-/// the user submits them, and are never logged.
+/// the user submits them, and are never logged. The whole loop runs inside
+/// an interactive guard, which pauses the connection timeout while the user
+/// or a second factor (such as a Duo push) is being waited on; each server
+/// reply has its own bound and the user can cancel the wait.
 async fn authenticate_keyboard_interactive<R: Runtime>(
     session: &mut russh::client::Handle<ClientHandler<R>>,
     user: &str,
@@ -330,10 +333,12 @@ async fn authenticate_keyboard_interactive<R: Runtime>(
     session_id: &str,
     auth_prompts: &AuthPromptService,
 ) -> Result<bool, String> {
-    let mut response = session
-        .authenticate_keyboard_interactive_start(user.to_string(), None::<String>)
-        .await
-        .map_err(|error| format!("Keyboard-interactive authentication failed: {error}"))?;
+    let interactive = auth_prompts.begin_interactive(session_id);
+    let mut response = interactive
+        .server_reply(
+            session.authenticate_keyboard_interactive_start(user.to_string(), None::<String>),
+        )
+        .await?;
 
     for _ in 0..MAX_KEYBOARD_INTERACTIVE_ROUNDS {
         match response {
@@ -345,12 +350,9 @@ async fn authenticate_keyboard_interactive<R: Runtime>(
                 prompts,
             } => {
                 if prompts.is_empty() {
-                    response = session
-                        .authenticate_keyboard_interactive_respond(Vec::new())
-                        .await
-                        .map_err(|error| {
-                            format!("Keyboard-interactive authentication failed: {error}")
-                        })?;
+                    response = interactive
+                        .server_reply(session.authenticate_keyboard_interactive_respond(Vec::new()))
+                        .await?;
                     continue;
                 }
 
@@ -367,12 +369,9 @@ async fn authenticate_keyboard_interactive<R: Runtime>(
                 if responses.len() != prompts.len() {
                     return Err("Keyboard-interactive authentication returned the wrong number of responses".into());
                 }
-                response = session
-                    .authenticate_keyboard_interactive_respond(responses)
-                    .await
-                    .map_err(|error| {
-                        format!("Keyboard-interactive authentication failed: {error}")
-                    })?;
+                response = interactive
+                    .server_reply(session.authenticate_keyboard_interactive_respond(responses))
+                    .await?;
             }
         }
     }

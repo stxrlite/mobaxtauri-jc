@@ -1,4 +1,5 @@
 pub mod auth_prompts;
+mod connect_budget;
 mod credentials;
 pub mod diagnostics;
 mod health;
@@ -382,6 +383,8 @@ async fn ssh_connect(
     } else {
         None
     };
+    let budget_prompts = auth_prompts.inner().clone();
+    let budget_session_id = session_id.clone();
     let connect_future = SshSession::connect_with_report(
         app_handle.clone(),
         session_id.clone(),
@@ -402,9 +405,17 @@ async fn ssh_connect(
     );
 
     let (handle, channel_id, channel, sftp, report) =
-        match tokio::time::timeout(connection_timeout, connect_future).await {
-            Ok(Ok(res)) => res,
-            Ok(Err(e)) => {
+        // The budget pauses while sign-in waits on the user or a second
+        // factor; those waits carry their own limits in auth_prompts.
+        match crate::connect_budget::run_with_budget(
+            connection_timeout,
+            || budget_prompts.is_interactive(&budget_session_id),
+            connect_future,
+        )
+        .await
+        {
+            Some(Ok(res)) => res,
+            Some(Err(e)) => {
                 log::error!("Connection error: {}", e);
                 let message = format!("Connection failed: {e}");
                 emit_ssh_session_state(
@@ -416,7 +427,7 @@ async fn ssh_connect(
                 );
                 return Err(message);
             }
-            Err(_) => {
+            None => {
                 let timeout_secs = connection_timeout.as_secs();
                 log::error!("Connection timed out after {timeout_secs}s");
                 let message = format!("Connection timed out after {timeout_secs} seconds");
