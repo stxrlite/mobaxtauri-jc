@@ -1,15 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, Button, Flex, HStack, Text } from '@chakra-ui/react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { TerminalInstance } from './Terminal';
-import { useSessionStore } from '../store/useSessionStore';
+import { useSessionStore, type SessionStatus } from '../store/useSessionStore';
 import { useTranslation } from '../store/useLocaleStore';
+import type { TranslationKey } from '../i18n/en';
+import { Button, Spinner, StatusDot, Text, type StatusDotState } from '../ui';
+import styles from './DetachedTerminalView.module.css';
 
 interface DetachedTerminalViewProps {
   sessionId: string;
 }
+
+const STATUS_DOT: Record<SessionStatus, { state: StatusDotState; label: TranslationKey }> = {
+  connected: { state: 'connected', label: 'terminal.status.connected' },
+  connecting: { state: 'connecting', label: 'terminal.status.connecting' },
+  error: { state: 'error', label: 'terminal.status.error' },
+  disconnected: { state: 'idle', label: 'terminal.status.disconnected' },
+};
 
 /**
  * Root of a pop-out window. The backend session is already connected, so the
@@ -92,40 +101,29 @@ const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }
 
   if (!ready || !session) {
     return (
-      <Flex h="100vh" align="center" justify="center" bg="bg">
-        <Text fontSize="sm" color="fg.muted">
+      <div className={styles.loading}>
+        <Spinner size="sm" />
+        <Text size="sm" tone="muted">
           {t('terminal.detachedLoading')}
         </Text>
-      </Flex>
+      </div>
     );
   }
 
+  const status = STATUS_DOT[session.status];
+
   return (
-    <Flex direction="column" h="100vh" w="100vw" bg="bg">
-      <HStack
-        h="34px"
-        minH="34px"
-        px={2}
-        gap={2}
-        bg="bg.muted"
-        borderBottom="1px solid"
-        borderColor="border.subtle"
-      >
-        <Text
-          fontSize="12px"
-          fontWeight="600"
-          flex={1}
-          overflow="hidden"
-          textOverflow="ellipsis"
-          whiteSpace="nowrap"
-        >
+    <div className={styles.window}>
+      <header className={styles.header}>
+        <StatusDot status={status.state} label={t(status.label)} />
+        <Text size="sm" weight="semibold" truncate className={styles.title}>
           {session.name}
         </Text>
         <Button size="xs" variant="ghost" onClick={dockBack}>
           {t('terminal.dockBack')}
         </Button>
-      </HStack>
-      <Box flex={1} minH={0} position="relative">
+      </header>
+      <div className={styles.body}>
         <TerminalInstance
           sessionId={sessionId}
           isVisible
@@ -133,8 +131,8 @@ const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }
           onActivate={() => {}}
           attachOnly
         />
-      </Box>
-    </Flex>
+      </div>
+    </div>
   );
 };
 
