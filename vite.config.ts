@@ -53,7 +53,7 @@ export default defineConfig(async () => ({
               return 'vendor-xterm';
             }
             if (
-              id.includes('@chakra-ui') ||
+              id.includes('/motion') ||
               id.includes('framer-motion') ||
               id.includes('react-icons')
             ) {

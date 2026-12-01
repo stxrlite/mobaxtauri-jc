@@ -16,7 +16,8 @@ vi.stubGlobal('__TAURI_EVENT_PLUGIN_INTERNALS__', {
   unregisterListener: vi.fn(),
 });
 
-// Polyfill matchMedia for next-themes/Chakra UI
+// jsdom has no matchMedia; the appearance store reads color-scheme and
+// motion preferences through it.
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
   value: vi.fn().mockImplementation((query) => ({
