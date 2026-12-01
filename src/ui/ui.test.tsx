@@ -190,6 +190,29 @@ describe('Tabs', () => {
   });
 });
 
+describe('Input', () => {
+  it('keeps the same field when trailing content appears while typing', () => {
+    function Harness() {
+      const [value, setValue] = useState('');
+      return (
+        <Input
+          aria-label="Hex"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          trailing={value ? <span>ok</span> : undefined}
+        />
+      );
+    }
+    render(<Harness />);
+    const field = screen.getByLabelText('Hex');
+    field.focus();
+    fireEvent.change(field, { target: { value: '#' } });
+    expect(screen.getByText('ok')).toBeInTheDocument();
+    expect(screen.getByLabelText('Hex')).toBe(field);
+    expect(field).toHaveFocus();
+  });
+});
+
 describe('Switch and Field', () => {
   it('toggles through its visible label', () => {
     const onCheckedChange = vi.fn();

@@ -69,6 +69,10 @@
   resize: vertical;
 }
 
+.plain {
+  display: contents;
+}
+
 .group {
   position: relative;
   display: flex;
