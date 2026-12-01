@@ -29,6 +29,7 @@ import { useTerminalAppearanceStore } from '../store/useTerminalAppearanceStore'
 import { useTranslation } from '../store/useLocaleStore';
 import { resolveTerminalTheme, toXtermTheme } from '../utils/terminalAppearance';
 import { attachCursorTrail, type CursorTrail } from '../utils/cursorTrail';
+import { createInputCoalescer } from '../utils/inputCoalescer';
 import { loadReconnectSettings, reconnectDelayMs } from '../utils/reconnectPolicy';
 import type { WorkspacePaneLayout } from '../utils/workspacePanes';
 import { consumeDetached, consumePendingAttach } from '../utils/detachedSessions';
@@ -915,26 +916,28 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
         });
     };
 
-    const sendSshData = (data: string, source = 'terminal') => {
-      inputChain = inputChain
-        .then(async () => {
-          if (disposed) return;
-          await invoke('ssh_send_data', { sessionId, data });
-        })
-        .catch((err: unknown) => {
-          if (disposed) return;
-          console.error(`Failed to send ${source} data:`, err);
-          const errStr = String(err);
-          if (
-            errStr.includes('Send failed') ||
-            errStr.includes('Send timed out') ||
-            errStr.includes('Session not found')
-          ) {
-            updateStatus('disconnected', errStr);
-            showReconnectBanner(term);
-          }
-        });
-    };
+    // Keystrokes typed while a send is in flight go out together, in order.
+    const sendSshData = createInputCoalescer(
+      async (data) => {
+        // Let earlier broadcast input finish first, so order holds across modes.
+        await inputChain;
+        if (disposed) return;
+        await invoke('ssh_send_data', { sessionId, data });
+      },
+      (err) => {
+        if (disposed) return;
+        console.error('Failed to send terminal data:', err);
+        const errStr = String(err);
+        if (
+          errStr.includes('Send failed') ||
+          errStr.includes('Send timed out') ||
+          errStr.includes('Session not found')
+        ) {
+          updateStatus('disconnected', errStr);
+          showReconnectBanner(term);
+        }
+      },
+    );
 
     // ── Welcome banner ─────────────────────────────────────
     term.writeln(`\x1b[38;5;81m● MobaxTauri\x1b[0m v0.15.0`);
@@ -1202,7 +1205,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       const data = event.payload;
       const currentSession = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
       if (currentSession?.type === 'ssh') {
-        sendSshData(data, 'snippet');
+        sendSshData(data);
       } else {
         term.write(data);
       }
