@@ -1,0 +1,129 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  padding-right: var(--space-10);
+}
+
+.sectionDescription {
+  margin: 0;
+  line-height: var(--leading-normal);
+}
+
+.card {
+  gap: var(--space-4);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.cardTitles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.cardDescription {
+  margin: 0;
+  line-height: var(--leading-normal);
+}
+
+.cardActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Setting rows: dividers between direct children. */
+.rows {
+  gap: 0;
+}
+
+.rows > * {
+  padding: var(--space-2) 0;
+}
+
+.rows > :first-child {
+  padding-top: 0;
+}
+
+.rows > :last-child {
+  padding-bottom: 0;
+}
+
+.rows > * + * {
+  border-top: var(--border);
+}
+
+.note {
+  margin: 0;
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+/* Control widths inside horizontal setting rows. */
+.controlSm {
+  width: 120px;
+}
+
+.controlMd {
+  width: 200px;
+}
+
+.controlLg {
+  width: 260px;
+}
+
+/* Bordered list items inside a card (hosts, snippets, history). */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-inset);
+}
+
+.listText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.breakAll {
+  word-break: break-all;
+}

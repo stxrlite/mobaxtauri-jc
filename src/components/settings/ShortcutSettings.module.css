@@ -1,0 +1,15 @@
+.recorder {
+  text-align: center;
+  cursor: pointer;
+}
+
+.duplicate,
+.duplicate:hover:not(:disabled) {
+  border-color: var(--color-warning);
+  color: var(--color-warning);
+}
+
+.recording,
+.recording:hover:not(:disabled) {
+  border-color: var(--color-focus);
+}

@@ -55,6 +55,17 @@ export const en = {
   'settings.tab.snippets': 'Commands',
   'settings.tab.history': 'History',
   'settings.tab.about': 'About',
+  'settings.sections': 'Settings sections',
+  'settings.terminal.description': 'Color theme, font, and scrollback for terminal sessions.',
+  'settings.ssh.description': 'Connection defaults, transfers, credentials, and trusted hosts.',
+  'settings.snippets.description':
+    'Saved commands you can run from the sidebar or the command palette.',
+  'settings.snippets.delete': 'Delete {name}',
+  'settings.history.description': 'Recent connection attempts and how they ended.',
+  'settings.history.recent': 'Recent connections',
+  'ssh.reconnect.heading': 'Reconnect',
+  'ssh.transfers.heading': 'Transfers',
+  'terminal.font.heading': 'Font and scrollback',
 
   'sftp.files': 'SFTP files',
   'sftp.title': 'SFTP EXPLORER',
@@ -630,10 +641,13 @@ export const en = {
   'sftp.permissions.execute': 'Execute',
 
   'appearance.heading': 'Appearance',
+  'appearance.description': 'Theme, color, type, and motion for the whole app.',
+  'appearance.mode.label': 'Color mode',
+  'appearance.mode.system': 'System',
+  'appearance.mode.light': 'Light',
+  'appearance.mode.dark': 'Dark',
   'appearance.theme.label': 'Theme',
   'appearance.theme.helper': 'Switch between light and dark mode',
-  'appearance.theme.dark': 'Dark',
-  'appearance.theme.light': 'Light',
   'appearance.language.label': 'Language',
   'appearance.language.helper': 'Interface language of the application',
 

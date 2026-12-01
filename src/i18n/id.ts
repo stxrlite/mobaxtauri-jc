@@ -52,6 +52,17 @@ export const id: Record<TranslationKey, string> = {
   'settings.tab.snippets': 'Perintah',
   'settings.tab.history': 'Riwayat',
   'settings.tab.about': 'Tentang',
+  'settings.sections': 'Bagian pengaturan',
+  'settings.terminal.description': 'Tema warna, font, dan riwayat gulir untuk sesi terminal.',
+  'settings.ssh.description': 'Default koneksi, transfer, kredensial, dan host tepercaya.',
+  'settings.snippets.description':
+    'Perintah tersimpan yang bisa dijalankan dari bilah samping atau palet perintah.',
+  'settings.snippets.delete': 'Hapus {name}',
+  'settings.history.description': 'Percobaan koneksi terbaru dan bagaimana hasilnya.',
+  'settings.history.recent': 'Koneksi terbaru',
+  'ssh.reconnect.heading': 'Sambung ulang',
+  'ssh.transfers.heading': 'Transfer',
+  'terminal.font.heading': 'Font dan riwayat gulir',
 
   'sftp.files': 'Berkas SFTP',
   'sftp.title': 'PENJELAJAH SFTP',
@@ -627,10 +638,13 @@ export const id: Record<TranslationKey, string> = {
   'sftp.permissions.execute': 'Eksekusi',
 
   'appearance.heading': 'Tampilan',
+  'appearance.description': 'Tema, warna, huruf, dan gerakan untuk seluruh aplikasi.',
+  'appearance.mode.label': 'Mode warna',
+  'appearance.mode.system': 'Sistem',
+  'appearance.mode.light': 'Terang',
+  'appearance.mode.dark': 'Gelap',
   'appearance.theme.label': 'Tema',
   'appearance.theme.helper': 'Beralih antara mode terang dan gelap',
-  'appearance.theme.dark': 'Gelap',
-  'appearance.theme.light': 'Terang',
   'appearance.language.label': 'Bahasa',
   'appearance.language.helper': 'Bahasa antarmuka aplikasi',
 

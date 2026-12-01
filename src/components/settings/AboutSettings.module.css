@@ -1,0 +1,8 @@
+.card {
+  align-items: center;
+}
+
+.body {
+  padding: var(--space-8) 0;
+  text-align: center;
+}
