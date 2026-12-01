@@ -43,6 +43,12 @@ svg {
   outline-offset: 2px;
 }
 
+/* Containers focused by code (dialog panels, menus, lists) never show the
+   keyboard ring; their focusable children do. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 ::selection {
   background: var(--color-selection);
   color: inherit;
