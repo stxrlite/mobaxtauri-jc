@@ -70,24 +70,13 @@ export function useExportImport() {
 
       if (!selectedPath) return;
 
-      // Strip status, errors, and passwords for security
-      const exportSessions = useSessionStore
-        .getState()
-        .sessions.filter((s) => s.id !== 'local')
-        .map(({ status: _status, error: _error, lastActivity: _lastActivity, ...s }) => s);
-
-      const exportData = {
-        version: 1,
-        app: 'mobaxtauri',
-        exportedAt: new Date().toISOString(),
-        sessions: exportSessions,
-        folders: useSessionStore.getState().folders,
-        snippets: useSessionStore.getState().snippets,
-      };
-
-      await invoke('write_text_file', {
+      // The backend writes the backup from the saved document and strips
+      // passwords, passphrases, and runtime state; in-memory sessions can
+      // still hold a password typed without "save password".
+      await useSessionStore.getState().flushPendingSave();
+      await invoke<number>('export_app_data_backup', {
         path: selectedPath,
-        content: JSON.stringify(exportData, null, 2),
+        exportedAt: new Date().toISOString(),
       });
 
       await message(t('exportImport.backupExported'), {
