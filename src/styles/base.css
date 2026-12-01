@@ -106,11 +106,14 @@ svg {
   }
 }
 
-/* xterm.js */
+/* xterm.js. Its stylesheet paints the viewport black and that layer covers
+   the terminal's padding, so it must be transparent for the padding to show
+   the pane's terminal-theme background. The extra :root outranks xterm.css
+   regardless of stylesheet order. */
 .xterm {
   padding: var(--space-2) var(--space-3);
 }
 
-.xterm-viewport {
+:root .xterm .xterm-viewport {
   background-color: transparent;
 }
