@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -22,8 +23,7 @@ import {
 } from '../types/ssh';
 import HostKeyModal from './HostKeyModal';
 import SshAuthPromptModal, { type AuthWaitKind } from './SshAuthPromptModal';
-import { Box, HStack, Input, IconButton, Icon, Text } from '@chakra-ui/react';
-import { useColorMode } from './ui/color-mode';
+import { useAppearanceStore } from '../store/useAppearanceStore';
 import { useTerminalAppearanceStore } from '../store/useTerminalAppearanceStore';
 import { useTranslation } from '../store/useLocaleStore';
 import { resolveTerminalTheme, toXtermTheme } from '../utils/terminalAppearance';
@@ -39,8 +39,38 @@ import {
   movePaneSession,
   type PaneSplitRatios,
 } from '../utils/workspacePanes';
-import { toaster } from './ui/toaster';
-import { LuSearch, LuChevronUp, LuChevronDown, LuX, LuCircle, LuSquare } from 'react-icons/lu';
+import {
+  LuChevronDown,
+  LuChevronUp,
+  LuCircle,
+  LuCircleAlert,
+  LuPlus,
+  LuRotateCw,
+  LuSearch,
+  LuSquare,
+  LuSquareTerminal,
+  LuUnplug,
+  LuX,
+} from 'react-icons/lu';
+import {
+  Button,
+  Card,
+  EmptyState,
+  Heading,
+  IconButton,
+  Input,
+  Row,
+  Spinner,
+  Stack,
+  Text,
+  cx,
+  fadeVariants,
+  popVariants,
+  riseVariants,
+  toaster,
+} from '../ui';
+import type { TranslationKey } from '../i18n/en';
+import styles from './Terminal.module.css';
 import '@xterm/xterm/css/xterm.css';
 import {
   appendPendingOutput,
@@ -97,6 +127,94 @@ const XTERM_THEME_DARK: XTerm['options']['theme'] = {
   brightWhite: '#ffffff',
 };
 
+type OverlayStatus = Exclude<SessionStatus, 'connected'>;
+
+const OVERLAY_TITLES: Record<OverlayStatus, TranslationKey> = {
+  connecting: 'terminal.status.connecting',
+  error: 'terminal.status.error',
+  disconnected: 'terminal.status.disconnected',
+};
+
+interface ConnectionOverlayProps {
+  status: OverlayStatus;
+  target: string;
+  error?: string;
+  onRetry: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Card centered over a pane that is not connected. Keystrokes still reach
+ * the terminal underneath (r, q, Ctrl+C), so the card only adds buttons and
+ * can be hidden to read the scrollback until the status changes.
+ */
+function ConnectionOverlay({ status, target, error, onRetry, onClose }: ConnectionOverlayProps) {
+  const { t } = useTranslation();
+  const [dismissed, setDismissed] = useState(false);
+  const connecting = status === 'connecting';
+  const detail = connecting ? target : error || target;
+  const StatusIcon = status === 'error' ? LuCircleAlert : LuUnplug;
+  return (
+    <motion.div
+      className={cx(styles.overlay, dismissed && styles.overlayDismissed)}
+      variants={fadeVariants}
+      initial="hidden"
+      animate={dismissed ? 'exit' : 'visible'}
+      exit="exit"
+    >
+      <Card padding={5} variants={riseVariants} className={styles.overlayCard} role="status">
+        <Row gap={3} align="start">
+          {connecting ? (
+            <Spinner size="sm" className={styles.overlayLead} />
+          ) : (
+            <StatusIcon
+              className={cx(
+                styles.overlayLead,
+                styles.overlayIcon,
+                status === 'error' && styles.overlayIconDanger,
+              )}
+              aria-hidden
+            />
+          )}
+          <Stack gap={1} grow>
+            <Heading level={4}>{t(OVERLAY_TITLES[status])}</Heading>
+            <Text
+              size="sm"
+              tone="muted"
+              mono={detail === target}
+              className={styles.overlayDetail}
+              title={detail}
+            >
+              {detail}
+            </Text>
+          </Stack>
+          {!connecting && (
+            <IconButton
+              icon={LuX}
+              label={t('terminal.overlayHide')}
+              size="xs"
+              onClick={() => setDismissed(true)}
+            />
+          )}
+        </Row>
+        <Text size="xs" tone="subtle">
+          {t(connecting ? 'terminal.cancelConnectHint' : 'terminal.reconnectHint')}
+        </Text>
+        {!connecting && (
+          <Row gap={2} justify="end">
+            <Button size="sm" onClick={onClose}>
+              {t('tabs.close')}
+            </Button>
+            <Button size="sm" variant="primary" icon={LuRotateCw} onClick={onRetry}>
+              {t('common.retry')}
+            </Button>
+          </Row>
+        )}
+      </Card>
+    </motion.div>
+  );
+}
+
 interface TerminalInstanceProps {
   sessionId: string;
   isVisible: boolean;
@@ -143,7 +261,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
   const recordingRef = useRef(false);
   const recordingStartLineRef = useRef(0);
   const { t } = useTranslation();
-  const { colorMode } = useColorMode();
+  const colorMode = useAppearanceStore((state) => state.resolvedMode);
   const themes = useTerminalAppearanceStore((state) => state.themes);
   const selectedThemeId = useTerminalAppearanceStore((state) => state.selectedThemeId);
   const fontPreferences = useTerminalAppearanceStore((state) => state.fontPreferences);
@@ -157,6 +275,22 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
   const sessionStatus = useSessionStore(
     (state) => state.sessions.find((entry) => entry.id === sessionId)?.status,
   );
+  const sessionType = useSessionStore(
+    (state) => state.sessions.find((entry) => entry.id === sessionId)?.type,
+  );
+  const sessionError = useSessionStore(
+    (state) => state.sessions.find((entry) => entry.id === sessionId)?.error,
+  );
+  const connectionTarget = useSessionStore((state) => {
+    const entry = state.sessions.find((item) => item.id === sessionId);
+    if (!entry?.host) return entry?.name ?? '';
+    return `${entry.user ? `${entry.user}@` : ''}${entry.host}:${entry.port || 22}`;
+  });
+  // View state for the connection overlay: it waits for the first connection
+  // attempt (so a fresh tab does not flash "Disconnected") and stays out of
+  // the way while a password or passphrase is typed into the terminal.
+  const [overlayArmed, setOverlayArmed] = useState(false);
+  const [secretPrompt, setSecretPrompt] = useState(false);
   const [showBellFlash, setShowBellFlash] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
@@ -200,7 +334,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       setIsRecording(true);
       toaster.create({
         title: t('terminal.recordingStarted'),
-        description: 'Capturing terminal output from this point.',
+        description: t('terminal.recordingStartedHint'),
         type: 'info',
       });
       return;
@@ -315,6 +449,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       if (!term) return;
       isPassphraseModeRef.current = true;
       passphraseBufRef.current = '';
+      setSecretPrompt(true);
       if (hint) {
         term.write(`\x1b[33m${hint}\x1b[0m\r\n`);
       }
@@ -334,6 +469,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     const session = getSession();
     isPasswordModeRef.current = true;
     passwordBufRef.current = '';
+    setSecretPrompt(true);
     term.write(
       `\x1b[33m${t('terminal.passwordFor', { user: session?.user || 'user', host: session?.host || 'host' })}\x1b[0m`,
     );
@@ -344,6 +480,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     (term: XTerm) => {
       if (isDisconnectedRef.current) return;
       isDisconnectedRef.current = true;
+      setOverlayArmed(true);
       term.writeln('');
       term.writeln('\x1b[33m──────────────────────────────────────────────────────\x1b[0m');
       term.writeln(`\x1b[33m  ⚠  ${t('terminal.disconnected')}\x1b[0m`);
@@ -370,6 +507,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       try {
         updateStatus('connecting');
         setAuthWaiting(null);
+        setOverlayArmed(true);
         term.writeln(
           `\r\n\x1b[38;5;81m● Connecting to ${user}@${host}:${session.port || 22}...\x1b[0m`,
         );
@@ -707,7 +845,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     const queueOutput = (data: string) => {
       // Render-pace the backlog: an unbounded array under a sustained
       // multi-MB burst grew until GC froze the tab. Bounding it replaces
-      // old queued bytes with a drop notice — the same trade scrollback
+      // old queued bytes with a drop notice, the same trade scrollback
       // already makes.
       const bounded = appendPendingOutput(pendingOutput, pendingOutputChars, data);
       pendingOutput = bounded.items;
@@ -837,6 +975,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
             if (connected) {
               mirror('attached to live session');
               updateStatus('connected');
+              setOverlayArmed(true);
               isDisconnectedRef.current = false;
               term.writeln(`\x1b[32m● ${t('terminal.attached')}\x1b[0m\r\n`);
               return;
@@ -869,6 +1008,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
         if (data === '\r' || data === '\n') {
           term.writeln('');
           isPassphraseModeRef.current = false;
+          setSecretPrompt(false);
           const passphrase = passphraseBufRef.current;
           passphraseBufRef.current = '';
           doConnect(undefined, passphrase);
@@ -882,6 +1022,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
           term.writeln(`\r\n\x1b[90m${t('terminal.cancelled')}\x1b[0m`);
           isPassphraseModeRef.current = false;
           passphraseBufRef.current = '';
+          setSecretPrompt(false);
           showReconnectBanner(term);
         } else {
           passphraseBufRef.current += data;
@@ -896,6 +1037,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
           // Submit password
           term.writeln('');
           isPasswordModeRef.current = false;
+          setSecretPrompt(false);
           const pwd = passwordBufRef.current;
           passwordBufRef.current = '';
           doConnect(pwd);
@@ -910,6 +1052,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
           term.writeln(`\r\n\x1b[90m${t('terminal.cancelled')}\x1b[0m`);
           isPasswordModeRef.current = false;
           passwordBufRef.current = '';
+          setSecretPrompt(false);
           showReconnectBanner(term);
         } else {
           passwordBufRef.current += data;
@@ -1113,100 +1256,93 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     void invoke('ssh_auth_cancel', { sessionId }).catch(() => {});
   };
 
+  // Same path as pressing r in a disconnected terminal.
+  const retryConnection = () => {
+    cancelAutoReconnect();
+    isDisconnectedRef.current = false;
+    reconnectAttemptRef.current = 0;
+    const current = getSession();
+    if (current && canConnectDirectly(current)) void doConnect();
+    else promptPassword();
+  };
+
+  const closeSearch = () => {
+    setShowSearch(false);
+    searchAddonRef.current?.clearDecorations();
+  };
+
+  const overlayStatus =
+    sessionType === 'ssh' &&
+    overlayArmed &&
+    !secretPrompt &&
+    sessionStatus &&
+    sessionStatus !== 'connected'
+      ? sessionStatus
+      : null;
+
+  // Match the pane to the terminal theme so the fit remainder blends in.
+  const resolvedTheme = resolveTerminalTheme(themes, selectedThemeId, colorMode);
+  const terminalBackground = (
+    resolvedTheme
+      ? toXtermTheme(resolvedTheme)
+      : colorMode === 'light'
+        ? XTERM_THEME_LIGHT
+        : XTERM_THEME_DARK
+  )?.background;
+
   return (
-    <Box
-      h="full"
-      w="full"
-      bg="bg.panel"
-      overflow="hidden"
-      visibility={isVisible ? 'visible' : 'hidden'}
-      position={isVisible ? 'relative' : 'absolute'}
-      top={0}
-      left={0}
-      right={0}
-      bottom={0}
+    <div
+      className={cx(styles.instance, !isVisible && styles.instanceHidden)}
+      style={{ background: terminalBackground }}
       onPointerDownCapture={() => {
         if (!isFocused) onActivate();
         requestAnimationFrame(() => xtermRef.current?.focus());
       }}
     >
-      <Box
-        position="absolute"
-        inset={0}
-        zIndex={5}
-        pointerEvents="none"
-        border="2px solid"
-        borderColor="orange.400"
-        boxShadow="inset 0 0 28px rgba(251, 146, 60, 0.22)"
-        opacity={showBellFlash ? 1 : 0}
-        transition="opacity 180ms ease"
-      />
-      <Box
-        css={{
-          position: 'absolute',
-          top: `${pillPos.y}px`,
-          left: `${pillPos.x}px`,
-          zIndex: 30,
-          cursor: 'grab',
-          userSelect: 'none',
-        }}
-        bg="bg.panel"
-        border="1px solid"
-        borderColor="border.subtle"
-        borderRadius="full"
-        px={1.5}
-        py={1}
-        boxShadow="sm"
+      <div className={cx(styles.bellFlash, showBellFlash && styles.bellFlashOn)} aria-hidden />
+      <div
+        className={cx(styles.recorder, isRecording && styles.recorderActive)}
+        style={{ top: pillPos.y, left: pillPos.x }}
         onPointerDown={handlePillPointerDown}
       >
-        <HStack gap={1}>
-          <IconButton
-            aria-label={isRecording ? 'Stop and export recording' : 'Start terminal recording'}
-            title={
-              isRecording
-                ? 'Stop and export recording'
-                : 'Start terminal recording (drag the pill to move it)'
+        <IconButton
+          icon={isRecording ? LuSquare : LuCircle}
+          label={isRecording ? t('terminal.recordStop') : t('terminal.recordStart')}
+          tooltipContent={isRecording ? undefined : t('terminal.recordStartHint')}
+          size="xs"
+          active={isRecording}
+          className={cx(styles.recordButton, isRecording && styles.recording)}
+          onClick={() => {
+            if (wasDragRef.current) {
+              wasDragRef.current = false;
+              return;
             }
-            size="2xs"
-            variant="subtle"
-            colorPalette={isRecording ? 'red' : 'gray'}
-            onClick={() => {
-              if (wasDragRef.current) {
-                wasDragRef.current = false;
-                return;
-              }
-              void toggleRecording();
-            }}
+            void toggleRecording();
+          }}
+        />
+        {isRecording && (
+          <Text size="2xs" weight="semibold" tone="danger" className={styles.recordingLabel}>
+            {t('terminal.recordingBadge')}
+          </Text>
+        )}
+      </div>
+      <AnimatePresence>
+        {showSearch && (
+          <motion.div
+            className={styles.search}
+            role="search"
+            variants={popVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
           >
-            {isRecording ? <LuSquare /> : <LuCircle />}
-          </IconButton>
-          {isRecording && (
-            <Text fontSize="10px" color="red.fg" fontWeight="bold" pr={1}>
-              REC
-            </Text>
-          )}
-        </HStack>
-      </Box>
-      {showSearch && (
-        <Box
-          position="absolute"
-          top={2}
-          right={4}
-          zIndex={10}
-          bg="bg.panel"
-          border="1px solid"
-          borderColor="border.subtle"
-          borderRadius="md"
-          boxShadow="lg"
-          p={2}
-        >
-          <HStack gap={2}>
-            <Icon as={LuSearch} color="fg.subtle" boxSize="14px" />
             <Input
               autoFocus
-              size="xs"
-              w="150px"
-              placeholder="Find..."
+              size="sm"
+              icon={LuSearch}
+              className={styles.searchInput}
+              placeholder={t('terminal.searchPlaceholder')}
+              aria-label={t('terminal.searchPlaceholder')}
               value={searchText}
               onChange={(e) => {
                 const text = e.target.value;
@@ -1221,41 +1357,43 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
                 if (e.key === 'Enter') {
                   searchAddonRef.current?.findNext(searchText);
                 } else if (e.key === 'Escape') {
-                  setShowSearch(false);
-                  searchAddonRef.current?.clearDecorations();
+                  closeSearch();
                 }
               }}
             />
             <IconButton
-              aria-label={t('terminal.previous')}
+              icon={LuChevronUp}
+              label={t('terminal.previous')}
               size="xs"
-              variant="ghost"
               onClick={() => searchAddonRef.current?.findPrevious(searchText)}
-            >
-              <LuChevronUp />
-            </IconButton>
+            />
             <IconButton
-              aria-label={t('terminal.next')}
+              icon={LuChevronDown}
+              label={t('terminal.next')}
               size="xs"
-              variant="ghost"
               onClick={() => searchAddonRef.current?.findNext(searchText)}
-            >
-              <LuChevronDown />
-            </IconButton>
+            />
             <IconButton
-              aria-label={t('terminal.closeSearch')}
+              icon={LuX}
+              label={t('terminal.closeSearch')}
               size="xs"
-              variant="ghost"
-              onClick={() => {
-                setShowSearch(false);
-                searchAddonRef.current?.clearDecorations();
-              }}
-            >
-              <LuX />
-            </IconButton>
-          </HStack>
-        </Box>
-      )}
+              onClick={closeSearch}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {overlayStatus && (
+          <ConnectionOverlay
+            key={overlayStatus}
+            status={overlayStatus}
+            target={connectionTarget}
+            error={sessionError}
+            onRetry={retryConnection}
+            onClose={() => useSessionStore.getState().closeTab(sessionId)}
+          />
+        )}
+      </AnimatePresence>
       <SshAuthPromptModal
         prompt={authPrompt}
         waitingFor={sessionStatus === 'connecting' ? authWaiting : null}
@@ -1268,15 +1406,17 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
         onAccept={acceptHostKey}
         onReject={() => setHostKeyPrompt(null)}
       />
-      <div ref={terminalRef} style={{ height: '100%', width: '100%' }} />
-    </Box>
+      <div className={styles.viewport}>
+        <div ref={terminalRef} className={styles.host} />
+      </div>
+    </div>
   );
 };
 
 export { TerminalInstance };
 
 // ─────────────────────────────────────────────────────────────
-// Multi-terminal container — renders ALL open tabs, hiding
+// Multi-terminal container: renders ALL open tabs, hiding
 // the inactive ones so they stay alive in the background.
 // ─────────────────────────────────────────────────────────────
 
@@ -1289,6 +1429,8 @@ interface TerminalContainerProps {
   splitRatios?: PaneSplitRatios;
   onSplitRatioChange?: (axis: 'column' | 'row', ratio: number) => void;
   onPaneSessionChange?: (panes: string[]) => void;
+  /** Shown as the empty state's action when no tabs are open. */
+  onNewSession?: () => void;
 }
 
 interface PanePlacement {
@@ -1319,6 +1461,7 @@ const TerminalContainer: React.FC<TerminalContainerProps> = ({
   splitRatios = DEFAULT_PANE_SPLIT_RATIOS,
   onSplitRatioChange,
   onPaneSessionChange,
+  onNewSession,
 }) => {
   const { t } = useTranslation();
   const openTabs = useSessionStore((state) => state.openTabs);
@@ -1366,30 +1509,14 @@ const TerminalContainer: React.FC<TerminalContainerProps> = ({
     target.addEventListener('pointercancel', onEnd);
   };
 
+  const splitPanes = visibleIds.length > 1;
+
   return (
-    <Box
-      ref={gridRef}
-      flex={1}
-      display="grid"
-      position="relative"
-      h="full"
-      w="full"
-      bg="border.subtle"
-      gap="1px"
-      overflow="hidden"
-      gridTemplateColumns={gridTemplateColumns}
-      gridTemplateRows={gridTemplateRows}
-    >
+    <div ref={gridRef} className={styles.grid} style={{ gridTemplateColumns, gridTemplateRows }}>
       {hasColumns && (
-        <Box
-          position="absolute"
-          top={0}
-          bottom={0}
-          left={`calc(${splitRatios.columnRatio * 100}% - 2px)`}
-          w="4px"
-          cursor="col-resize"
-          zIndex={2}
-          _hover={{ bg: 'blue.muted' }}
+        <div
+          className={cx(styles.divider, styles.dividerColumn)}
+          style={{ left: `calc(${splitRatios.columnRatio * 100}% - var(--space-1-5) / 2)` }}
           aria-label={t('terminal.resizeColumnsDivider')}
           role="separator"
           aria-orientation="vertical"
@@ -1397,15 +1524,9 @@ const TerminalContainer: React.FC<TerminalContainerProps> = ({
         />
       )}
       {hasRows && (
-        <Box
-          position="absolute"
-          left={0}
-          right={0}
-          top={`calc(${splitRatios.rowRatio * 100}% - 2px)`}
-          h="4px"
-          cursor="row-resize"
-          zIndex={2}
-          _hover={{ bg: 'blue.muted' }}
+        <div
+          className={cx(styles.divider, styles.dividerRow)}
+          style={{ top: `calc(${splitRatios.rowRatio * 100}% - var(--space-1-5) / 2)` }}
           aria-label={t('terminal.resizeRowsDivider')}
           role="separator"
           aria-orientation="horizontal"
@@ -1415,22 +1536,22 @@ const TerminalContainer: React.FC<TerminalContainerProps> = ({
       {openTabs.map((tabId) => {
         const paneIndex = visibleIds.indexOf(tabId);
         const isPaneVisible = paneIndex >= 0 && isViewVisible;
+        const isFocused = tabId === activeSessionId && isViewVisible;
         const placement =
           paneIndex >= 0 ? panePlacement(paneIndex, visibleIds.length, paneLayout) : undefined;
         return (
-          <Box
+          <div
             key={tabId}
-            position={isPaneVisible ? 'relative' : 'absolute'}
-            inset={isPaneVisible ? undefined : 0}
-            visibility={isPaneVisible ? 'visible' : 'hidden'}
-            gridColumn={isPaneVisible ? placement?.gridColumn : undefined}
-            gridRow={isPaneVisible ? placement?.gridRow : undefined}
-            minW={0}
-            minH={0}
-            h="full"
-            w="full"
-            bg="bg.panel"
-            overflow="hidden"
+            className={cx(
+              styles.pane,
+              !isPaneVisible && styles.paneHidden,
+              isPaneVisible && isFocused && splitPanes && styles.paneFocused,
+            )}
+            style={
+              isPaneVisible
+                ? { gridColumn: placement?.gridColumn, gridRow: placement?.gridRow }
+                : undefined
+            }
             onDragOver={(event) => {
               if (!onPaneSessionChange || paneIndex < 0) return;
               if (!event.dataTransfer.types.includes(SESSION_DRAG_MIME)) return;
@@ -1454,41 +1575,32 @@ const TerminalContainer: React.FC<TerminalContainerProps> = ({
             <TerminalInstance
               sessionId={tabId}
               isVisible={isPaneVisible}
-              isFocused={tabId === activeSessionId && isViewVisible}
+              isFocused={isFocused}
               broadcastTargets={
-                broadcastInput && visibleIds.length > 1
-                  ? visibleIds.filter((id) => id !== tabId)
-                  : []
+                broadcastInput && splitPanes ? visibleIds.filter((id) => id !== tabId) : []
               }
               onActivate={() => onActivateSession(tabId)}
             />
-          </Box>
+          </div>
         );
       })}
       {openTabs.length === 0 && (
-        <Box
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
-          h="full"
-          w="full"
-          color="fg.subtle"
-          bg="bg.panel"
-        >
-          <Box textAlign="center">
-            <Box fontSize="48px" mb={4} opacity={0.3}>
-              ?
-            </Box>
-            <Box fontSize="14px" fontWeight="500">
-              {t('terminal.noOpenSessions')}
-            </Box>
-            <Box fontSize="12px" mt={1} opacity={0.6}>
-              {t('terminal.noOpenHint')}
-            </Box>
-          </Box>
-        </Box>
+        <div className={styles.empty}>
+          <EmptyState
+            icon={LuSquareTerminal}
+            title={t('terminal.noOpenSessions')}
+            description={t('terminal.noOpenHint')}
+            action={
+              onNewSession && (
+                <Button variant="primary" icon={LuPlus} onClick={onNewSession}>
+                  {t('tabs.newSession')}
+                </Button>
+              )
+            }
+          />
+        </div>
       )}
-    </Box>
+    </div>
   );
 };
 

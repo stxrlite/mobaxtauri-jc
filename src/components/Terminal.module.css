@@ -1,0 +1,239 @@
+/* Pane grid: the 2px gap shows the border color between split panes. */
+.grid {
+  position: relative;
+  display: grid;
+  flex: 1;
+  gap: var(--border-width);
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-border);
+}
+
+.pane {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-app);
+}
+
+.paneHidden {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+/* The outline sits exactly in the gap around the focused pane; the grid
+   clips it at the outer edges. */
+.paneFocused {
+  z-index: 1;
+  outline: var(--border-width) solid var(--color-border-strong);
+  outline-offset: 0;
+}
+
+.divider {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.divider::after {
+  content: '';
+  position: absolute;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.dividerColumn {
+  top: 0;
+  bottom: 0;
+  width: var(--space-1-5);
+  cursor: col-resize;
+}
+
+.dividerColumn::after {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--border-width);
+  transform: translateX(-50%);
+}
+
+.dividerRow {
+  right: 0;
+  left: 0;
+  height: var(--space-1-5);
+  cursor: row-resize;
+}
+
+.dividerRow::after {
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: var(--border-width);
+  transform: translateY(-50%);
+}
+
+.divider:hover::after {
+  background: var(--color-text-subtle);
+}
+
+.divider:active::after {
+  background: var(--color-text-muted);
+}
+
+.empty {
+  display: flex;
+  grid-row: 1 / -1;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-app);
+}
+
+/* One terminal instance. The background follows the terminal theme inline. */
+.instance {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-app);
+}
+
+.instanceHidden {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
+.viewport {
+  width: 100%;
+  height: 100%;
+  padding: var(--space-1) 0 0 var(--space-2);
+}
+
+.host {
+  width: 100%;
+  height: 100%;
+}
+
+.bellFlash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: var(--color-warning-subtle);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.bellFlashOn {
+  opacity: 1;
+}
+
+/* Draggable recording control; quiet until hovered or recording. */
+.recorder {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5);
+  border: var(--border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-overlay);
+  opacity: 0.6;
+  cursor: grab;
+  user-select: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.recorder:hover,
+.recorder:focus-within,
+.recorderActive {
+  opacity: 1;
+}
+
+.recorder .recordButton {
+  border-radius: var(--radius-full);
+}
+
+.recorder .recording,
+.recorder .recording:hover:not(:disabled) {
+  color: var(--color-danger);
+}
+
+.recordingLabel {
+  padding-right: var(--space-1-5);
+}
+
+.search {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-4);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+  padding: var(--space-1);
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--shadow-overlay);
+}
+
+.searchInput {
+  width: 180px;
+  margin-right: var(--space-1);
+}
+
+/* Connection state card. The layer lets pointer events through so the
+   terminal underneath stays usable around the card. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  pointer-events: none;
+}
+
+.overlay .overlayCard {
+  width: 100%;
+  max-width: 380px;
+  background: var(--color-bg-overlay);
+  box-shadow: var(--shadow-overlay);
+  pointer-events: auto;
+}
+
+.overlayDismissed .overlayCard {
+  pointer-events: none;
+}
+
+.overlayLead {
+  flex-shrink: 0;
+  margin-top: var(--space-0-5);
+}
+
+.overlayIcon {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  color: var(--color-text-subtle);
+}
+
+.overlayIconDanger {
+  color: var(--color-danger);
+}
+
+.overlayDetail {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+}
