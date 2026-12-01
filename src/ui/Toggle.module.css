@@ -1,0 +1,118 @@
+.switch {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 36px;
+  height: 22px;
+  padding: 2px;
+  border: var(--border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-active);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+.switch:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+}
+
+.on,
+.on:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+}
+
+.on .thumb {
+  background: var(--color-primary-fg);
+}
+
+.switch:disabled,
+.checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.labelled {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+
+.checkboxRow {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.disabledLabel {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.label {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.checkboxRow .label {
+  padding-top: 1px;
+}
+
+.description {
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+}
+
+.checkbox {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-inset);
+  color: var(--color-primary-fg);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.mark {
+  display: inline-flex;
+}
+
+.mark svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}

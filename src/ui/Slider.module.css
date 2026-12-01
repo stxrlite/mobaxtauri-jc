@@ -1,0 +1,50 @@
+.slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 120px;
+  height: var(--control-sm);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-active);
+}
+
+.fill {
+  height: 100%;
+  background: var(--color-primary);
+}
+
+.thumb {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border: var(--border-width) solid var(--color-primary);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-app);
+  transform: translate(-50%, -50%);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.slider:active .thumb {
+  transform: translate(-50%, -50%) scale(1.12);
+}
+
+.thumb:focus-visible {
+  outline: var(--border-width) solid var(--color-focus);
+  outline-offset: 2px;
+}

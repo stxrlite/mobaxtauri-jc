@@ -1,0 +1,37 @@
+.spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  border: var(--border-width) solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  opacity: 0.8;
+  animation: spin 0.7s linear infinite;
+}
+
+.xs {
+  width: 10px;
+  height: 10px;
+}
+.sm {
+  width: 14px;
+  height: 14px;
+}
+.md {
+  width: 18px;
+  height: 18px;
+}
+.lg {
+  width: 28px;
+  height: 28px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+:global([data-motion='off']) .spinner {
+  animation-duration: 1.6s !important;
+  animation-iteration-count: infinite !important;
+}

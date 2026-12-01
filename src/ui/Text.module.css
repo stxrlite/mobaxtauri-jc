@@ -1,0 +1,101 @@
+.text {
+  margin: 0;
+  line-height: var(--leading-normal);
+  min-width: 0;
+}
+
+.heading {
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+.display {
+  letter-spacing: var(--tracking-tighter);
+}
+
+.size-2xs {
+  font-size: var(--text-2xs);
+}
+.size-xs {
+  font-size: var(--text-xs);
+}
+.size-sm {
+  font-size: var(--text-sm);
+}
+.size-md {
+  font-size: var(--text-md);
+}
+.size-lg {
+  font-size: var(--text-lg);
+}
+.size-xl {
+  font-size: var(--text-xl);
+}
+.size-2xl {
+  font-size: var(--text-2xl);
+}
+.size-3xl {
+  font-size: var(--text-3xl);
+}
+.size-4xl {
+  font-size: var(--text-4xl);
+}
+
+.tone-default {
+  color: var(--color-text);
+}
+.tone-muted {
+  color: var(--color-text-muted);
+}
+.tone-subtle {
+  color: var(--color-text-subtle);
+}
+.tone-disabled {
+  color: var(--color-text-disabled);
+}
+.tone-brand {
+  color: var(--color-brand-text);
+}
+.tone-danger {
+  color: var(--color-danger);
+}
+.tone-warning {
+  color: var(--color-warning);
+}
+.tone-success {
+  color: var(--color-success);
+}
+.tone-info {
+  color: var(--color-info);
+}
+.tone-inherit {
+  color: inherit;
+}
+
+.weight-regular {
+  font-weight: 400;
+}
+.weight-medium {
+  font-weight: 500;
+}
+.weight-semibold {
+  font-weight: 600;
+}
+.weight-bold {
+  font-weight: 700;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
