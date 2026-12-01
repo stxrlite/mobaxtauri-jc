@@ -22,6 +22,7 @@ pub mod ssh;
 pub mod ssh_keys;
 pub mod terminal_theme;
 pub mod transfers;
+pub mod ui_theme;
 mod vault_key;
 
 use crate::auth_prompts::AuthPromptService;
@@ -1365,6 +1366,18 @@ fn terminal_themes() -> Vec<crate::terminal_theme::TerminalTheme> {
 }
 
 #[tauri::command]
+fn ui_theme_catalogue() -> crate::ui_theme::UiThemeCatalogue {
+    crate::ui_theme::catalogue()
+}
+
+#[tauri::command]
+fn ui_theme_palette(
+    request: crate::ui_theme::UiPaletteRequest,
+) -> Result<crate::ui_theme::UiPalette, String> {
+    crate::ui_theme::resolve_palette(&request)
+}
+
+#[tauri::command]
 async fn ssh_agent_list_keys() -> Result<Vec<SshAgentKey>, String> {
     let mut agent = crate::ssh::connect_agent_client().await?;
     let identities = agent
@@ -1660,6 +1673,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ssh_connect,
             terminal_themes,
+            ui_theme_catalogue,
+            ui_theme_palette,
             ssh_agent_list_keys,
             ssh_forward_add_local,
             ssh_forward_add_dynamic,
