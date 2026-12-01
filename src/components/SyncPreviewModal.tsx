@@ -155,6 +155,8 @@ const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   const plan = store.plan;
   const locked = Boolean(plan);
 
+  // Failure reasons are read from the live store: `store` is the snapshot
+  // from the render that started the request, before the error was set.
   const handlePreview = async () => {
     if (!sessionId || !canPreview) return;
     const result = await store.preview({
@@ -168,7 +170,7 @@ const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
     if (!result) {
       toaster.create({
         title: t('sync.previewFailed'),
-        description: store.error ?? t('sync.previewFailedDetail'),
+        description: useSyncStore.getState().error ?? t('sync.previewFailedDetail'),
         type: 'error',
       });
     }
@@ -180,7 +182,7 @@ const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
     if (!result) {
       toaster.create({
         title: t('sync.applyFailed'),
-        description: store.error ?? t('sync.applyFailedDetail'),
+        description: useSyncStore.getState().error ?? t('sync.applyFailedDetail'),
         type: 'error',
       });
       return;

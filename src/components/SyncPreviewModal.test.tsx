@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SyncPreviewModal from './SyncPreviewModal';
 import { useSyncStore } from '../store/useSyncStore';
+import { Toaster, toaster } from '../ui';
 import type { SyncEntry, SyncPlan } from '../types/sync';
 
 const entry = (relativePath: string, action: SyncEntry['action'], kind: SyncEntry['kind']) => ({
@@ -46,7 +47,10 @@ const renderModal = (overrides: { onApplied?: () => void; onClose?: () => void }
 const initialState = useSyncStore.getState();
 
 describe('SyncPreviewModal', () => {
-  beforeEach(() => useSyncStore.setState(initialState, true));
+  beforeEach(() => {
+    useSyncStore.setState(initialState, true);
+    act(() => toaster.dismiss());
+  });
 
   it('previews with the chosen options and lists the plan', async () => {
     const preview = vi.fn(async () => {
@@ -116,5 +120,34 @@ describe('SyncPreviewModal', () => {
 
     expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
     expect(screen.getByLabelText('Local path')).toBeEnabled();
+  });
+
+  it('shows the backend reason when the preview fails', async () => {
+    const preview = vi.fn(async () => {
+      useSyncStore.setState({ error: 'Local path must not contain ..' });
+      return null;
+    });
+    useSyncStore.setState({ preview });
+    renderModal();
+    render(<Toaster />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Local path must not contain ..');
+  });
+
+  it('shows the backend reason when applying fails', async () => {
+    const apply = vi.fn(async () => {
+      useSyncStore.setState({ error: 'SFTP session closed' });
+      return null;
+    });
+    useSyncStore.setState({ apply });
+    renderModal();
+    render(<Toaster />);
+    act(() => useSyncStore.setState({ plan }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply sync' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('SFTP session closed');
   });
 });
