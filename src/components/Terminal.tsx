@@ -371,7 +371,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
         updateStatus('connecting');
         setAuthWaiting(null);
         term.writeln(
-          `\r\n\x1b[38;5;81m�-? Connecting to ${user}@${host}:${session.port || 22}...\x1b[0m`,
+          `\r\n\x1b[38;5;81m● Connecting to ${user}@${host}:${session.port || 22}...\x1b[0m`,
         );
 
         const jumpConfigId = session.jumpSessionId;
