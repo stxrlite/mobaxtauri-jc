@@ -197,23 +197,34 @@
 
 /* Connection state card. The layer lets pointer events through so the
    terminal underneath stays usable around the card. */
+/* Connection card: right-hand corner, on the half of the pane away from
+   the cursor (see placeOverlay), so terminal output stays readable. */
 .overlay {
   position: absolute;
   inset: 0;
   z-index: 20;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: var(--space-4);
   pointer-events: none;
+}
+
+.overlayTop {
+  align-items: flex-start;
+  padding-top: var(--space-12);
 }
 
 .overlay .overlayCard {
   width: 100%;
-  max-width: 380px;
+  max-width: 340px;
   background: var(--color-bg-overlay);
   box-shadow: var(--shadow-overlay);
   pointer-events: auto;
+}
+
+.overlay .overlayCardCompact {
+  max-width: 300px;
 }
 
 .overlayDismissed .overlayCard {

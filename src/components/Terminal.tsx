@@ -66,7 +66,7 @@ import {
   cx,
   fadeVariants,
   popVariants,
-  riseVariants,
+  springSoft,
   toaster,
 } from '../ui';
 import type { TranslationKey } from '../i18n/en';
@@ -135,20 +135,33 @@ const OVERLAY_TITLES: Record<OverlayStatus, TranslationKey> = {
   disconnected: 'terminal.status.disconnected',
 };
 
+/** Which corner of the pane the connection card uses. */
+type OverlayEdge = 'top' | 'bottom';
+
 interface ConnectionOverlayProps {
   status: OverlayStatus;
   target: string;
   error?: string;
+  /** Kept on the side away from the terminal cursor. */
+  edge: OverlayEdge;
   onRetry: () => void;
   onClose: () => void;
 }
 
 /**
- * Card centered over a pane that is not connected. Keystrokes still reach
+ * Card in the right-hand corner of a pane that is not connected, on the
+ * half away from the cursor; it glides between corners as output moves. Keystrokes still reach
  * the terminal underneath (r, q, Ctrl+C), so the card only adds buttons and
  * can be hidden to read the scrollback until the status changes.
  */
-function ConnectionOverlay({ status, target, error, onRetry, onClose }: ConnectionOverlayProps) {
+function ConnectionOverlay({
+  status,
+  target,
+  error,
+  edge,
+  onRetry,
+  onClose,
+}: ConnectionOverlayProps) {
   const { t } = useTranslation();
   const [dismissed, setDismissed] = useState(false);
   const connecting = status === 'connecting';
@@ -156,13 +169,25 @@ function ConnectionOverlay({ status, target, error, onRetry, onClose }: Connecti
   const StatusIcon = status === 'error' ? LuCircleAlert : LuUnplug;
   return (
     <motion.div
-      className={cx(styles.overlay, dismissed && styles.overlayDismissed)}
+      className={cx(
+        styles.overlay,
+        edge === 'top' && styles.overlayTop,
+        dismissed && styles.overlayDismissed,
+      )}
       variants={fadeVariants}
       initial="hidden"
       animate={dismissed ? 'exit' : 'visible'}
       exit="exit"
     >
-      <Card padding={5} variants={riseVariants} className={styles.overlayCard} role="status">
+      <Card
+        layout
+        padding={4}
+        className={cx(styles.overlayCard, connecting && styles.overlayCardCompact)}
+        role="status"
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={springSoft}
+      >
         <Row gap={3} align="start">
           {connecting ? (
             <Spinner size="sm" className={styles.overlayLead} />
@@ -270,6 +295,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
   const [searchText, setSearchText] = useState('');
   const [hostKeyPrompt, setHostKeyPrompt] = useState<SshHostKeyEvent | null>(null);
   const [authPrompt, setAuthPrompt] = useState<SshAuthPromptEvent | null>(null);
+  const [overlayEdge, setOverlayEdge] = useState<OverlayEdge>('bottom');
   // A Duo factor was answered and the server is still confirming it.
   const [authWaiting, setAuthWaiting] = useState<AuthWaitKind | null>(null);
   const sessionStatus = useSessionStore(
@@ -1127,6 +1153,15 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     window.addEventListener('resize', handleResize);
 
     // ── Notify backend of terminal resize ──────────────────
+    // Keep the connection card on the half of the pane the cursor is not
+    // in, so it never covers the line being typed or read.
+    const placeOverlay = () => {
+      const edge: OverlayEdge = term.buffer.active.cursorY >= term.rows / 2 ? 'top' : 'bottom';
+      setOverlayEdge((current) => (current === edge ? current : edge));
+    };
+    term.onCursorMove(placeOverlay);
+    term.onResize(placeOverlay);
+
     term.onResize(({ cols, rows }) => {
       if (session?.type === 'ssh') {
         invoke('ssh_resize', { sessionId, cols, rows }).catch(() => {});
@@ -1392,6 +1427,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
             status={overlayStatus}
             target={connectionTarget}
             error={sessionError}
+            edge={overlayEdge}
             onRetry={retryConnection}
             onClose={() => useSessionStore.getState().closeTab(sessionId)}
           />
