@@ -35,6 +35,7 @@ const storeActions = {
   openNewInstance: vi.fn(),
   deleteWorkspace: vi.fn(),
   moveSessionToFolder: vi.fn(),
+  placeSession: vi.fn(),
 };
 
 const setStore = (overrides: Record<string, unknown> = {}) => {
@@ -133,6 +134,49 @@ describe('Sidebar', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /session web-01/ })).not.toBeInTheDocument(),
     );
+  });
+
+  it('moves a session into a folder by dragging it there', () => {
+    setStore();
+    render(<Sidebar {...sidebarProps()} />);
+    const row = screen.getByText('db-01').closest<HTMLElement>('[data-session-id]')!;
+    const folder = screen.getByRole('button', { name: /Servers/ });
+    const elementFromPoint = vi.fn(() => folder);
+    Object.defineProperty(document, 'elementFromPoint', {
+      value: elementFromPoint,
+      configurable: true,
+    });
+
+    fireEvent.pointerDown(row, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 60 });
+    expect(document.body.dataset.sessionDragging).toBe('');
+    fireEvent.pointerUp(window);
+
+    expect(storeActions.placeSession).toHaveBeenCalledWith('db', 'servers', null);
+    expect(document.body.dataset.sessionDragging).toBeUndefined();
+  });
+
+  it('cancels a drag with Escape and ignores small pointer jitters', () => {
+    setStore();
+    storeActions.placeSession.mockClear();
+    render(<Sidebar {...sidebarProps()} />);
+    const row = screen.getByText('db-01').closest<HTMLElement>('[data-session-id]')!;
+    const folder = screen.getByRole('button', { name: /Servers/ });
+    Object.defineProperty(document, 'elementFromPoint', {
+      value: vi.fn(() => folder),
+      configurable: true,
+    });
+
+    fireEvent.pointerDown(row, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 12, clientY: 11 });
+    fireEvent.pointerUp(window);
+    expect(storeActions.placeSession).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(row, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 60 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.pointerUp(window);
+    expect(storeActions.placeSession).not.toHaveBeenCalled();
   });
 
   it('filters sessions and reports when nothing matches', async () => {

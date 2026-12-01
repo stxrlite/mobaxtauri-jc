@@ -442,3 +442,78 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+
+/* Session drag and drop (see useSessionDrag). */
+.dragSource {
+  opacity: 0.4;
+}
+
+.dropBefore,
+.dropAfter {
+  position: relative;
+}
+
+.dropBefore::before,
+.dropAfter::after {
+  content: '';
+  position: absolute;
+  right: var(--space-2);
+  left: var(--space-2);
+  height: var(--border-width);
+  border-radius: var(--radius-full);
+  background: var(--color-brand);
+  pointer-events: none;
+}
+
+.dropBefore::before {
+  top: calc(var(--border-width) * -1);
+}
+
+.dropAfter::after {
+  bottom: calc(var(--border-width) * -1);
+}
+
+.dropInto > .folderRow,
+.dropInto > .folderRow:hover {
+  background: var(--color-brand-subtle);
+  outline: var(--border-width) solid var(--color-brand);
+  outline-offset: calc(var(--border-width) * -1);
+}
+
+.dropRoot {
+  outline: var(--border-width) solid var(--color-brand);
+  outline-offset: calc(var(--border-width) * -1);
+  border-radius: var(--radius-md);
+}
+
+.dragGhost {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  max-width: 240px;
+  padding: var(--space-1-5) var(--space-3) var(--space-1-5) var(--space-2);
+  border: var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-overlay);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dragGhostIcon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex-shrink: 0;
+  color: var(--color-text-subtle);
+}
+
+:global(body[data-session-dragging]),
+:global(body[data-session-dragging] *) {
+  cursor: grabbing !important;
+  user-select: none;
+}

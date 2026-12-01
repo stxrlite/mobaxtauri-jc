@@ -13,6 +13,7 @@ import {
   LuFolder,
   LuFolderOpen,
   LuFolderPlus,
+  LuGripVertical,
   LuFolderTree,
   LuLayers,
   LuListTree,
@@ -39,6 +40,7 @@ import { useExportImport } from '../hooks/useExportImport';
 import SftpSidebar from './SftpSidebar';
 import ForwardSidebar from './ForwardSidebar';
 import OSIcon from './OSIcon';
+import { useSessionDrag } from './useSessionDrag';
 import { useTranslation } from '../store/useLocaleStore';
 import {
   Badge,
@@ -46,6 +48,7 @@ import {
   EmptyState,
   IconButton,
   Input,
+  Portal,
   Spinner,
   StatusDot,
   Tabs,
@@ -109,7 +112,11 @@ interface SessionItemProps {
   isActive: boolean;
   /** Connection state of the session's open tabs; undefined when not open. */
   status: StatusDotState | undefined;
-  onDragStart: (e: React.DragEvent, sessionId: string) => void;
+  /** Effective folder (null at the root), read by the drop logic. */
+  folderId: string | null;
+  /** Role in a drag in progress: the dragged row, or where the drop lands. */
+  dragRole?: 'source' | 'before' | 'after';
+  onPointerDown: (e: React.PointerEvent<HTMLElement>, sessionId: string, label: string) => void;
   onContextMenu: (e: React.MouseEvent, id: string, name: string) => void;
   onOpen: () => void;
   onOpenNew: () => void;
@@ -119,7 +126,9 @@ const SessionItem: React.FC<SessionItemProps> = ({
   session,
   isActive,
   status,
-  onDragStart,
+  folderId,
+  dragRole,
+  onPointerDown,
   onContextMenu,
   onOpen,
   onOpenNew,
@@ -137,10 +146,17 @@ const SessionItem: React.FC<SessionItemProps> = ({
   return (
     <motion.div role="listitem" {...rowMotion}>
       <div
-        className={cx(styles.session, isActive && styles.active)}
+        className={cx(
+          styles.session,
+          isActive && styles.active,
+          dragRole === 'source' && styles.dragSource,
+          dragRole === 'before' && styles.dropBefore,
+          dragRole === 'after' && styles.dropAfter,
+        )}
+        data-session-id={session.id}
+        data-session-folder={folderId ?? ''}
         onContextMenu={(e) => onContextMenu(e, session.id, session.name)}
-        draggable={session.id !== 'local'}
-        onDragStart={(e) => onDragStart(e, session.id)}
+        onPointerDown={(e) => onPointerDown(e, session.id, session.name)}
         onDoubleClick={(event) => {
           if (event.ctrlKey || event.metaKey) onOpenNew();
           else onOpen();
@@ -194,8 +210,6 @@ interface SessionsTabProps {
   onRestoreWorkspace: (workspaceId: string) => void;
   onContextMenu: (e: React.MouseEvent, type: SidebarMenuType, id?: string, name?: string) => void;
   handleExport: () => void;
-  handleDropOnFolder: (e: React.DragEvent, folderId: string | null) => void;
-  handleDragStart: (e: React.DragEvent, sessionId: string) => void;
   toggleFolderCollapse: (id: string) => void;
   openConfig: (id: string) => void;
   openNewInstance: (id: string) => void;
@@ -213,13 +227,23 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
   onRestoreWorkspace,
   onContextMenu,
   handleExport,
-  handleDropOnFolder,
-  handleDragStart,
   toggleFolderCollapse,
   openConfig,
   openNewInstance,
 }) => {
   const { t } = useTranslation();
+  const treeRef = useRef<HTMLDivElement>(null);
+  const { drag, startDrag } = useSessionDrag({
+    containerRef: treeRef,
+    onDrop: (sessionId, folderId, beforeId) =>
+      useSessionStore.getState().placeSession(sessionId, folderId, beforeId),
+    onOpenFolder: (folderId) => {
+      if (folders.find((folder) => folder.id === folderId)?.isCollapsed) {
+        toggleFolderCollapse(folderId);
+      }
+    },
+  });
+  const dropTarget = drag?.target ?? null;
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
@@ -255,13 +279,21 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
     return () => window.removeEventListener('focus-session-search', focusSearch);
   }, []);
 
-  const renderSession = (session: Session) => (
+  const dragRoleFor = (sessionId: string) => {
+    if (drag?.sessionId === sessionId) return 'source' as const;
+    if (dropTarget?.kind === 'row' && dropTarget.sessionId === sessionId) return dropTarget.edge;
+    return undefined;
+  };
+
+  const renderSession = (session: Session, folderId: string | null = null) => (
     <SessionItem
       key={session.id}
       session={session}
       isActive={activeConfigId === session.id}
       status={openStatuses.get(session.id)}
-      onDragStart={handleDragStart}
+      folderId={folderId}
+      dragRole={dragRoleFor(session.id)}
+      onPointerDown={startDrag}
       onContextMenu={(e, id, name) => onContextMenu(e, 'session', id, name)}
       onOpen={() => openConfig(session.id)}
       onOpenNew={() => openNewInstance(session.id)}
@@ -362,7 +394,8 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
       </SectionHeader>
 
       <div
-        className={styles.tree}
+        ref={treeRef}
+        className={cx(styles.tree, dropTarget?.kind === 'root' && styles.dropRoot)}
         role="list"
         onKeyDown={(event) => {
           if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
@@ -383,8 +416,6 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
           rows[next]?.focus();
         }}
         onContextMenu={(e) => onContextMenu(e, 'empty')}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => handleDropOnFolder(e, null)}
       >
         {isLoading ? (
           <div className={styles.loading}>
@@ -402,10 +433,14 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
                   <motion.div
                     key={folder.id}
                     role="listitem"
-                    className={styles.folder}
+                    className={cx(
+                      styles.folder,
+                      dropTarget?.kind === 'folder' &&
+                        dropTarget.folderId === folder.id &&
+                        styles.dropInto,
+                    )}
+                    data-drop-folder={folder.id}
                     {...rowMotion}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => handleDropOnFolder(e, folder.id)}
                     onContextMenu={(e) => onContextMenu(e, 'folder', folder.id, folder.name)}
                   >
                     <button
@@ -438,7 +473,7 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
                         >
                           <div className={styles.folderSessions} role="list">
                             <AnimatePresence initial={false}>
-                              {folderSessions.map(renderSession)}
+                              {folderSessions.map((session) => renderSession(session, folder.id))}
                             </AnimatePresence>
                           </div>
                         </motion.div>
@@ -452,7 +487,7 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
                   (s) =>
                     s.id !== 'local' && (!s.folderId || !folders.some((f) => f.id === s.folderId)),
                 )
-                .map(renderSession)}
+                .map((session) => renderSession(session))}
               {localSession && renderSession(localSession)}
             </AnimatePresence>
             {!hasResults && (
@@ -465,6 +500,21 @@ const SessionsTab: React.FC<SessionsTabProps> = ({
           </>
         )}
       </div>
+      {drag?.target && (
+        <Portal>
+          <motion.div
+            className={styles.dragGhost}
+            style={{ left: drag.x + 14, top: drag.y + 10 }}
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={springSnappy}
+            aria-hidden
+          >
+            <LuGripVertical className={styles.dragGhostIcon} />
+            {drag.label}
+          </motion.div>
+        </Portal>
+      )}
     </div>
   );
 };
@@ -668,18 +718,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     return () => controls.stop();
   }, [collapsed, reduceMotion, renderedWidth]);
 
-  const handleDragStart = (e: React.DragEvent, sessionId: string) => {
-    e.dataTransfer.setData('sessionId', sessionId);
-  };
-
-  const handleDropOnFolder = (e: React.DragEvent, folderId: string | null) => {
-    e.preventDefault();
-    const sessionId = e.dataTransfer.getData('sessionId');
-    if (sessionId) {
-      useSessionStore.getState().moveSessionToFolder(sessionId, folderId);
-    }
-  };
-
   return (
     <div className={styles.root}>
       <motion.aside className={styles.sidebar} style={{ width: renderedWidth }}>
@@ -765,8 +803,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                     onRestoreWorkspace={onRestoreWorkspace}
                     onContextMenu={onContextMenu}
                     handleExport={handleExport}
-                    handleDropOnFolder={handleDropOnFolder}
-                    handleDragStart={handleDragStart}
                     toggleFolderCollapse={toggleFolderCollapse}
                     openConfig={openConfig}
                     openNewInstance={openNewInstance}
