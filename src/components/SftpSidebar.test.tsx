@@ -1,7 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, type Mock } from 'vitest';
 import SftpSidebar from './SftpSidebar';
-import { Provider } from './ui/provider'; // Adjust based on your Chakra setup
 import { useSftpStore } from '../store/useSftpStore';
 import { useSessionStore } from '../store/useSessionStore';
 
@@ -13,6 +12,11 @@ vi.mock('../store/useSftpStore', () => ({
 vi.mock('../store/useSessionStore', () => ({
   useSessionStore: vi.fn(),
 }));
+
+// These dialogs still render Chakra markup (which needs its provider) even
+// while closed; the tests here cover the sidebar itself.
+vi.mock('./SftpEditorModal', () => ({ default: () => null }));
+vi.mock('./SftpConflictModal', () => ({ default: () => null }));
 
 const mockedUseSessionStore = useSessionStore as unknown as Mock;
 const mockedUseSftpStore = useSftpStore as unknown as Mock;
@@ -36,13 +40,9 @@ describe('SftpSidebar', () => {
       cd: vi.fn(),
     });
 
-    render(
-      <Provider>
-        <SftpSidebar />
-      </Provider>,
-    );
+    render(<SftpSidebar />);
 
-    expect(screen.getByText('SFTP EXPLORER')).toBeInTheDocument();
+    expect(screen.getByText('SFTP explorer')).toBeInTheDocument();
     expect(screen.getByText('Root')).toBeInTheDocument();
   });
 
@@ -62,11 +62,7 @@ describe('SftpSidebar', () => {
       cd: vi.fn(),
     });
 
-    render(
-      <Provider>
-        <SftpSidebar />
-      </Provider>,
-    );
+    render(<SftpSidebar />);
 
     const a = screen.getByRole('option', { name: 'a.txt' });
     const b = screen.getByRole('option', { name: 'b.txt' });
@@ -99,11 +95,7 @@ describe('SftpSidebar', () => {
       cd: vi.fn(),
     });
 
-    render(
-      <Provider>
-        <SftpSidebar />
-      </Provider>,
-    );
+    render(<SftpSidebar />);
 
     const a = screen.getByRole('option', { name: 'a.txt' });
     fireEvent.click(a);
@@ -128,11 +120,7 @@ describe('SftpSidebar', () => {
       cd: vi.fn(),
     });
 
-    render(
-      <Provider>
-        <SftpSidebar />
-      </Provider>,
-    );
+    render(<SftpSidebar />);
 
     fireEvent.change(screen.getByLabelText('Filter files'), { target: { value: 'rep' } });
 
@@ -156,11 +144,7 @@ describe('SftpSidebar', () => {
       cd: vi.fn(),
     });
 
-    render(
-      <Provider>
-        <SftpSidebar />
-      </Provider>,
-    );
+    render(<SftpSidebar />);
 
     fireEvent.click(screen.getByRole('option', { name: 'a.txt' }));
     fireEvent.click(screen.getByRole('option', { name: 'b.txt' }), { ctrlKey: true });
@@ -168,6 +152,40 @@ describe('SftpSidebar', () => {
 
     expect(screen.getByText('Delete 2 items')).toBeInTheDocument();
     expect(screen.getByText('Download 2 items')).toBeInTheDocument();
+  });
+
+  it('renames inline without the row handlers swallowing typing keys', async () => {
+    mockedUseSessionStore.mockReturnValue('session-1');
+    const cd = vi.fn();
+    const renameFile = vi.fn();
+    setSftpStore({
+      currentPath: '/home',
+      files: [{ name: 'docs', is_dir: true, is_file: false, size: 0, modified: 0, mode: 0o40755 }],
+      isLoading: false,
+      error: null,
+      transfers: [],
+      fetchDirectory: vi.fn(),
+      cd,
+      renameFile,
+    });
+
+    render(<SftpSidebar />);
+
+    fireEvent.contextMenu(screen.getByRole('option', { name: 'docs' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+    const input = screen.getByRole('textbox', { name: 'Rename' });
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(fireEvent.keyDown(input, { key: ' ' })).toBe(true);
+
+    fireEvent.change(input, { target: { value: 'my docs' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(renameFile).toHaveBeenCalledWith('session-1', 'docs', 'my docs');
+    expect(cd).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'Rename' })).not.toBeInTheDocument(),
+    );
   });
 
   it('should render file names when files are present', () => {
@@ -184,11 +202,7 @@ describe('SftpSidebar', () => {
       cd: vi.fn(),
     });
 
-    render(
-      <Provider>
-        <SftpSidebar />
-      </Provider>,
-    );
+    render(<SftpSidebar />);
 
     expect(screen.getByText('test.txt')).toBeInTheDocument();
     expect(screen.getByText('folder1')).toBeInTheDocument();

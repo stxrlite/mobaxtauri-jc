@@ -1,46 +1,37 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
-  VStack,
-  HStack,
-  Text,
-  Box,
-  Icon,
-  Spinner,
-  IconButton,
-  Flex,
-  Input,
-} from '@chakra-ui/react';
-import {
-  LuFolder,
-  LuFolderOpen,
-  LuFile,
-  LuRefreshCw,
   LuArrowUp,
-  LuFileText,
-  LuFileCode2,
-  LuFileJson,
-  LuFileTerminal,
-  LuFileImage,
-  LuFileVideo,
-  LuFileMusic,
-  LuFileSpreadsheet,
-  LuFileKey,
-  LuFileCog,
-  LuFileArchive,
   LuCode,
-  LuUpload,
-  LuDownload,
   LuCopy,
+  LuDownload,
+  LuExternalLink,
+  LuFile,
+  LuFileArchive,
+  LuFileCode2,
+  LuFileCog,
+  LuFileImage,
+  LuFileJson,
+  LuFileKey,
+  LuFileMusic,
+  LuFilePlus,
+  LuFileSpreadsheet,
+  LuFileTerminal,
+  LuFileText,
+  LuFileVideo,
+  LuFolder,
+  LuFolderInput,
+  LuFolderOpen,
+  LuFolderPlus,
+  LuInfo,
   LuLink,
   LuLink2,
-  LuExternalLink,
   LuPencil,
-  LuTrash2,
-  LuFolderPlus,
-  LuFilePlus,
-  LuFolderInput,
-  LuInfo,
+  LuRefreshCw,
   LuSearch,
+  LuTrash2,
+  LuUnplug,
+  LuUpload,
   LuX,
 } from 'react-icons/lu';
 import type { IconType } from 'react-icons';
@@ -56,14 +47,26 @@ import { SSH_SESSION_STATE_EVENT, type SshSessionStateEvent } from '../types/ssh
 import type { SftpPathVariantsPayload } from '../types/sftp';
 import { type SftpFile } from '../store/useSftpStore';
 import { formatFileSize } from '../utils/formatFileSize';
-import { toaster } from './ui/toaster';
-import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from './ContextMenu';
+import {
+  ContextMenu,
+  EmptyState,
+  IconButton,
+  Input,
+  MenuItem,
+  MenuSeparator,
+  Spinner,
+  Text,
+  cx,
+  toaster,
+  tweenFast,
+} from '../ui';
 import SftpEditorModal from './SftpEditorModal';
 import SftpConflictModal from './SftpConflictModal';
 import SftpPropertiesModal from './SftpPropertiesModal';
 import PromptModal from './PromptModal';
 import TransferQueue from './TransferQueue';
 import { useTranslation } from '../store/useLocaleStore';
+import styles from './SftpSidebar.module.css';
 
 const formatMtime = (secs: number | null): string => {
   if (!secs) return '';
@@ -91,16 +94,9 @@ const formatMetaDetails = (file: SftpFile): string => {
   return parts.join('  ');
 };
 
-interface FileVisual {
-  icon: IconType;
-  color: string;
-  extensions: string[];
-}
-
-const FILE_VISUALS: FileVisual[] = [
+const FILE_ICONS: { icon: IconType; extensions: string[] }[] = [
   {
     icon: LuFileCode2,
-    color: 'blue.fg',
     extensions: [
       'js',
       'jsx',
@@ -123,37 +119,27 @@ const FILE_VISUALS: FileVisual[] = [
       'scala',
     ],
   },
-  { icon: LuCode, color: 'pink.fg', extensions: ['html', 'htm', 'xml', 'vue', 'svelte'] },
-  { icon: LuFileTerminal, color: 'green.fg', extensions: ['sh', 'bash', 'zsh', 'fish', 'ps1'] },
-  { icon: LuFileJson, color: 'yellow.fg', extensions: ['json'] },
-  {
-    icon: LuFileCog,
-    color: 'fg.muted',
-    extensions: ['yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'env'],
-  },
-  { icon: LuFileText, color: 'fg.muted', extensions: ['txt', 'md', 'rtf', 'log', 'properties'] },
-  {
-    icon: LuFileImage,
-    color: 'cyan.fg',
-    extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'bmp'],
-  },
-  { icon: LuFileVideo, color: 'purple.fg', extensions: ['mp4', 'mkv', 'avi', 'mov', 'webm'] },
-  { icon: LuFileMusic, color: 'blue.fg', extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a'] },
-  { icon: LuFileSpreadsheet, color: 'green.fg', extensions: ['csv', 'xls', 'xlsx', 'ods', 'sql'] },
-  {
-    icon: LuFileArchive,
-    color: 'orange.400',
-    extensions: ['zip', 'rar', 'tar', 'gz', 'bz2', 'xz', '7z', 'iso'],
-  },
-  { icon: LuFileKey, color: 'red.fg', extensions: ['pem', 'key', 'crt', 'ppk', 'pub'] },
+  { icon: LuCode, extensions: ['html', 'htm', 'xml', 'vue', 'svelte'] },
+  { icon: LuFileTerminal, extensions: ['sh', 'bash', 'zsh', 'fish', 'ps1'] },
+  { icon: LuFileJson, extensions: ['json'] },
+  { icon: LuFileCog, extensions: ['yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'env'] },
+  { icon: LuFileText, extensions: ['txt', 'md', 'rtf', 'log', 'properties'] },
+  { icon: LuFileImage, extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'bmp'] },
+  { icon: LuFileVideo, extensions: ['mp4', 'mkv', 'avi', 'mov', 'webm'] },
+  { icon: LuFileMusic, extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a'] },
+  { icon: LuFileSpreadsheet, extensions: ['csv', 'xls', 'xlsx', 'ods', 'sql'] },
+  { icon: LuFileArchive, extensions: ['zip', 'rar', 'tar', 'gz', 'bz2', 'xz', '7z', 'iso'] },
+  { icon: LuFileKey, extensions: ['pem', 'key', 'crt', 'ppk', 'pub'] },
 ];
 
-const getFileVisual = (file: SftpFile): { icon: IconType; color: string } => {
-  if (file.is_dir) return { icon: LuFolder, color: 'orange.fg' };
+const getFileIcon = (file: SftpFile): IconType => {
+  if (file.is_dir) return LuFolder;
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  const visual = FILE_VISUALS.find((entry) => entry.extensions.includes(ext));
-  return visual ?? { icon: LuFile, color: 'fg.subtle' };
+  return FILE_ICONS.find((entry) => entry.extensions.includes(ext))?.icon ?? LuFile;
 };
+
+/** Stands in for the refresh icon while a listing loads. */
+const LoadingIcon: IconType = () => <Spinner size="sm" />;
 
 const SftpSidebar: React.FC = () => {
   const { t } = useTranslation();
@@ -202,6 +188,8 @@ const SftpSidebar: React.FC = () => {
   const [selectedNames, setSelectedNames] = useState<Set<string>>(() => new Set());
   const [filterQuery, setFilterQuery] = useState('');
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const pathRef = useRef<HTMLElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
   const lastSelectedIndexRef = useRef<number | null>(null);
 
   const selectedFiles = files.filter((file) => selectedNames.has(file.name));
@@ -209,6 +197,8 @@ const SftpSidebar: React.FC = () => {
   const visibleFiles = normalizedFilter
     ? files.filter((file) => file.name.toLocaleLowerCase().includes(normalizedFilter))
     : files;
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
   const clearSelection = () => {
     setSelectedNames(new Set());
@@ -275,38 +265,32 @@ const SftpSidebar: React.FC = () => {
 
   const renderCopyPathItems = (file: SftpFile) => (
     <>
-      <ContextMenuItem
+      <MenuItem
         icon={LuLink}
         label={t('sftp.menu.copyFullPath')}
-        onClick={() => {
+        onSelect={() => {
           setContextMenu(null);
           void copyPathVariant(file, 'full');
         }}
       />
-      <ContextMenuItem
+      <MenuItem
         icon={LuLink2}
         label={t('sftp.menu.copyRelativePath')}
-        onClick={() => {
+        onSelect={() => {
           setContextMenu(null);
           void copyPathVariant(file, 'relative');
         }}
       />
-      <ContextMenuItem
+      <MenuItem
         icon={LuFile}
         label={t('sftp.menu.copyName')}
-        onClick={() => {
+        onSelect={() => {
           setContextMenu(null);
           void copyPathVariant(file, 'name');
         }}
       />
     </>
   );
-
-  useEffect(() => {
-    const handleClick = () => setContextMenu(null);
-    document.addEventListener('click', handleClick);
-    return () => document.removeEventListener('click', handleClick);
-  }, []);
 
   // Sync SFTP disconnect with SSH session disconnect
   useEffect(() => {
@@ -391,28 +375,43 @@ const SftpSidebar: React.FC = () => {
     }
   }, [activeSessionId, activeSession?.status, fetchDirectory]);
 
+  // Keep the deepest folder of a long path in view.
+  useEffect(() => {
+    const path = pathRef.current;
+    if (path) path.scrollLeft = path.scrollWidth;
+  }, [currentPath]);
+
+  // Focus the inline rename field a frame after it mounts, once the context
+  // menu that started the rename has closed and handed focus back.
+  useEffect(() => {
+    if (!renamingFile) return;
+    const frame = requestAnimationFrame(() => renameInputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [renamingFile]);
+
   if (!activeSessionId || activeSessionId === 'local') {
     return (
-      <Flex p={8} h="full" align="center" justify="center" direction="column" gap={4}>
-        <Icon as={LuFolder} boxSize="40px" color="fg.subtle" opacity={0.1} />
-        <Text fontSize="12px" color="fg.muted" textAlign="center">
-          {t('sftp.terminalOnly')}
-        </Text>
-      </Flex>
+      <div className={styles.panel}>
+        <EmptyState
+          compact
+          icon={LuFolder}
+          title={t('sidebar.noSshSession')}
+          description={t('sftp.terminalOnly')}
+        />
+      </div>
     );
   }
 
   if (activeSession?.status === 'disconnected' || activeSession?.status === 'error') {
     return (
-      <Flex p={8} h="full" align="center" justify="center" direction="column" gap={4}>
-        <Icon as={LuFolder} boxSize="40px" color="fg.subtle" opacity={0.2} />
-        <Text fontSize="12px" fontWeight="600" color="red.fg" textAlign="center">
-          {t('sftp.disconnected')}
-        </Text>
-        <Text fontSize="11px" color="fg.muted" textAlign="center">
-          {t('sftp.disconnectedHint')}
-        </Text>
-      </Flex>
+      <div className={styles.panel}>
+        <EmptyState
+          compact
+          icon={LuUnplug}
+          title={t('sftp.disconnected')}
+          description={t('sftp.disconnectedHint')}
+        />
+      </div>
     );
   }
 
@@ -428,6 +427,12 @@ const SftpSidebar: React.FC = () => {
       await renameFile(activeSessionId, renamingFile, renameValue);
     }
     setRenamingFile(null);
+  };
+
+  const startRename = (file: SftpFile) => {
+    setRenamingFile(file.name);
+    setRenameValue(file.name);
+    setContextMenu(null);
   };
 
   const handleDelete = async (file: SftpFile) => {
@@ -538,339 +543,352 @@ const SftpSidebar: React.FC = () => {
     });
 
     return (
-      <HStack gap={1} overflowX="auto" className="custom-scrollbar" py={1}>
-        {breadcrumbs.map((crumb, idx) => (
-          <React.Fragment key={crumb.path}>
-            <Text
-              fontSize="10px"
-              color={idx === breadcrumbs.length - 1 ? 'blue.fg' : 'fg.muted'}
-              cursor="pointer"
-              _hover={{ color: 'blue.fg' }}
-              onClick={() => cd(activeSessionId, crumb.path)}
-              whiteSpace="nowrap"
-            >
-              {crumb.name}
-            </Text>
-            {idx < breadcrumbs.length - 1 && (
-              <Text fontSize="10px" color="fg.subtle">
-                /
-              </Text>
-            )}
-          </React.Fragment>
-        ))}
-      </HStack>
+      <nav ref={pathRef} className={styles.path} aria-label={t('sftp.path')}>
+        {breadcrumbs.map((crumb, idx) => {
+          const isCurrent = idx === breadcrumbs.length - 1;
+          return (
+            <React.Fragment key={crumb.path}>
+              {idx > 0 && (
+                <span className={styles.separator} aria-hidden>
+                  /
+                </span>
+              )}
+              <button
+                type="button"
+                className={cx(styles.crumb, isCurrent && styles.currentCrumb)}
+                aria-current={isCurrent ? 'location' : undefined}
+                onClick={() => cd(activeSessionId, crumb.path)}
+              >
+                {crumb.name}
+              </button>
+            </React.Fragment>
+          );
+        })}
+      </nav>
     );
   };
 
-  const getFileIcon = (file: SftpFile) => {
-    if (file.is_dir) return LuFolder;
-    return getFileVisual(file).icon;
+  const renderDeleteItem = (file: SftpFile) => (
+    <MenuItem
+      icon={LuTrash2}
+      tone="danger"
+      label={
+        isBatchSelection(file)
+          ? t('sftp.deleteSelected', { count: selectedFiles.length })
+          : t('sftp.delete')
+      }
+      onSelect={() => {
+        if (isBatchSelection(file)) {
+          void handleDeleteSelected();
+        } else {
+          setContextMenu(null);
+          handleDelete(file);
+        }
+      }}
+    />
+  );
+
+  const renderDownloadSelectedItem = (file: SftpFile) =>
+    isBatchSelection(file) && (
+      <MenuItem
+        icon={LuDownload}
+        label={t('sftp.downloadSelected', { count: selectedFiles.length })}
+        onSelect={() => void handleDownloadSelected()}
+      />
+    );
+
+  const renderBlankMenuItems = () => (
+    <>
+      <MenuItem
+        icon={LuFolderPlus}
+        label={t('sftp.menu.newFolder')}
+        onSelect={() => {
+          setContextMenu(null);
+          setCreatePrompt('folder');
+        }}
+      />
+      <MenuItem
+        icon={LuFilePlus}
+        label={t('sftp.menu.newFile')}
+        onSelect={() => {
+          setContextMenu(null);
+          setCreatePrompt('file');
+        }}
+      />
+      <MenuItem
+        icon={LuUpload}
+        label={t('sftp.menu.uploadFile')}
+        onSelect={() => {
+          setContextMenu(null);
+          uploadFile(activeSessionId);
+        }}
+      />
+      <MenuItem
+        icon={LuFolderInput}
+        label={t('sftp.menu.uploadFolder')}
+        onSelect={() => {
+          setContextMenu(null);
+          void uploadFolder(activeSessionId);
+        }}
+      />
+      <MenuItem
+        icon={LuRefreshCw}
+        label={t('sftp.menu.refresh')}
+        onSelect={() => {
+          setContextMenu(null);
+          refresh(activeSessionId);
+        }}
+      />
+    </>
+  );
+
+  const renderFolderMenuItems = (file: SftpFile) => (
+    <>
+      {renderDownloadSelectedItem(file)}
+      <MenuItem
+        icon={LuFolderOpen}
+        label={t('sftp.menu.openFolder')}
+        onSelect={() => {
+          setContextMenu(null);
+          cd(activeSessionId, file.name);
+        }}
+      />
+      <MenuItem
+        icon={LuDownload}
+        label={t('sftp.menu.downloadFolder')}
+        onSelect={() => {
+          setContextMenu(null);
+          void downloadFolder(activeSessionId, file.name);
+        }}
+      />
+      <MenuSeparator />
+      {renderCopyPathItems(file)}
+      <MenuSeparator />
+      <MenuItem
+        icon={LuInfo}
+        label={t('sftp.menu.properties')}
+        onSelect={() => {
+          setContextMenu(null);
+          setPropertiesFile(file);
+        }}
+      />
+      <MenuItem icon={LuPencil} label={t('sftp.menu.rename')} onSelect={() => startRename(file)} />
+      {renderDeleteItem(file)}
+    </>
+  );
+
+  const renderFileMenuItems = (file: SftpFile) => (
+    <>
+      {renderDownloadSelectedItem(file)}
+      <MenuItem
+        icon={LuExternalLink}
+        label={t('sftp.menu.openFile')}
+        onSelect={() => {
+          setContextMenu(null);
+          openFile(activeSessionId, file.name);
+        }}
+      />
+      <MenuItem
+        icon={LuCode}
+        label={t('sftp.menu.editFile')}
+        onSelect={() => {
+          const path = currentPath.endsWith('/')
+            ? `${currentPath}${file.name}`
+            : `${currentPath}/${file.name}`;
+          setEditorFile({ path, name: file.name });
+          setContextMenu(null);
+        }}
+      />
+      <MenuItem
+        icon={LuDownload}
+        label={t('sftp.menu.download')}
+        onSelect={() => {
+          setContextMenu(null);
+          downloadFile(activeSessionId, file.name);
+        }}
+      />
+      <MenuItem
+        icon={LuCopy}
+        label={t('sftp.menu.duplicate')}
+        onSelect={() => {
+          setContextMenu(null);
+          copyFile(activeSessionId, file.name, `copy_${file.name}`);
+        }}
+      />
+      <MenuSeparator />
+      {renderCopyPathItems(file)}
+      <MenuSeparator />
+      <MenuItem
+        icon={LuInfo}
+        label={t('sftp.menu.properties')}
+        onSelect={() => {
+          setContextMenu(null);
+          setPropertiesFile(file);
+        }}
+      />
+      <MenuItem icon={LuPencil} label={t('sftp.menu.rename')} onSelect={() => startRename(file)} />
+      {renderDeleteItem(file)}
+    </>
+  );
+
+  const renderFileList = () => {
+    if (isLoading && files.length === 0) {
+      return (
+        <div className={styles.loading}>
+          <Spinner size="sm" />
+        </div>
+      );
+    }
+    if (error) {
+      return (
+        <Text as="p" size="xs" tone="danger" className={styles.error}>
+          {t('sftp.errorPrefix', { message: error })}
+        </Text>
+      );
+    }
+    if (visibleFiles.length === 0) {
+      return files.length > 0 ? (
+        <EmptyState
+          compact
+          icon={LuSearch}
+          title={t('sftp.noMatches', { query: filterQuery.trim() })}
+        />
+      ) : (
+        <EmptyState compact icon={LuFolderOpen} title={t('files.empty')} />
+      );
+    }
+    return visibleFiles.map((file, index) => {
+      const isSelected = selectedNames.has(file.name);
+      const FileIcon = getFileIcon(file);
+      return (
+        <div
+          key={`${file.name}-${file.is_dir}`}
+          data-sftp-row
+          role="option"
+          aria-label={file.name}
+          aria-selected={isSelected}
+          tabIndex={0}
+          className={cx(styles.row, isSelected && styles.selected)}
+          onClick={(event) => handleSelect(file, index, event)}
+          onDoubleClick={() => handleFileClick(file)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              handleFileClick(file);
+            } else if (event.key === ' ') {
+              event.preventDefault();
+              handleSelect(file, index, event);
+            }
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!selectedNames.has(file.name)) {
+              setSelectedNames(new Set([file.name]));
+              lastSelectedIndexRef.current = index;
+            }
+            setContextMenu({ x: e.clientX, y: e.clientY, file });
+          }}
+        >
+          <FileIcon className={cx(styles.fileIcon, file.is_dir && styles.folderIcon)} aria-hidden />
+          <div className={styles.fileText}>
+            {renamingFile === file.name ? (
+              <Input
+                ref={renameInputRef}
+                size="sm"
+                aria-label={t('sftp.menu.rename')}
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onBlur={handleRename}
+                onKeyDown={(e) => {
+                  // Keep typing keys (Space, Home, End, Enter) away from the
+                  // row and list keyboard handlers.
+                  e.stopPropagation();
+                  if (e.key === 'Enter') handleRename();
+                  if (e.key === 'Escape') setRenamingFile(null);
+                }}
+                onClick={(e) => e.stopPropagation()}
+                onDoubleClick={(e) => e.stopPropagation()}
+              />
+            ) : (
+              <>
+                <span className={cx(styles.fileName, file.is_dir && styles.folderName)}>
+                  {file.name}
+                </span>
+                <span className={styles.fileMeta}>
+                  {!file.is_dir ? `${formatFileSize(file.size)}  ` : ''}
+                  {formatMetaDetails(file)}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    });
   };
 
-  const renderBlankMenu = (menu: { x: number; y: number }) => (
-    <ContextMenu x={menu.x} y={menu.y} onClose={() => setContextMenu(null)}>
-      <VStack align="stretch" gap={0}>
-        <ContextMenuItem
-          icon={LuFolderPlus}
-          color="blue.fg"
-          label={t('sftp.menu.newFolder')}
-          onClick={() => {
-            setContextMenu(null);
-            setCreatePrompt('folder');
-          }}
-        />
-        <ContextMenuItem
-          icon={LuFilePlus}
-          color="blue.fg"
-          label={t('sftp.menu.newFile')}
-          onClick={() => {
-            setContextMenu(null);
-            setCreatePrompt('file');
-          }}
-        />
-        <ContextMenuItem
-          icon={LuUpload}
-          label={t('sftp.menu.uploadFile')}
-          onClick={() => {
-            setContextMenu(null);
-            uploadFile(activeSessionId);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuFolderInput}
-          label={t('sftp.menu.uploadFolder')}
-          onClick={() => {
-            setContextMenu(null);
-            void uploadFolder(activeSessionId);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuRefreshCw}
-          label={t('sftp.menu.refresh')}
-          onClick={() => {
-            setContextMenu(null);
-            refresh(activeSessionId);
-          }}
-        />
-      </VStack>
-    </ContextMenu>
-  );
-
-  const renderFolderMenu = (menu: { x: number; y: number }, file: SftpFile) => (
-    <ContextMenu x={menu.x} y={menu.y} onClose={() => setContextMenu(null)}>
-      <VStack align="stretch" gap={0}>
-        {isBatchSelection(file) && (
-          <ContextMenuItem
-            icon={LuDownload}
-            label={t('sftp.downloadSelected', { count: selectedFiles.length })}
-            onClick={() => void handleDownloadSelected()}
-          />
-        )}
-        <ContextMenuItem
-          icon={LuFolderOpen}
-          color="blue.fg"
-          label={t('sftp.menu.openFolder')}
-          onClick={() => {
-            setContextMenu(null);
-            cd(activeSessionId, file.name);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuDownload}
-          label={t('sftp.menu.downloadFolder')}
-          onClick={() => {
-            setContextMenu(null);
-            void downloadFolder(activeSessionId, file.name);
-          }}
-        />
-        <ContextMenuSeparator />
-        {renderCopyPathItems(file)}
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          icon={LuInfo}
-          label={t('sftp.menu.properties')}
-          onClick={() => {
-            setContextMenu(null);
-            setPropertiesFile(file);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuPencil}
-          label={t('sftp.menu.rename')}
-          onClick={() => {
-            setRenamingFile(file.name);
-            setRenameValue(file.name);
-            setContextMenu(null);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuTrash2}
-          color="red.fg"
-          label={
-            isBatchSelection(file)
-              ? t('sftp.deleteSelected', { count: selectedFiles.length })
-              : t('sftp.delete')
-          }
-          onClick={() => {
-            if (isBatchSelection(file)) {
-              void handleDeleteSelected();
-            } else {
-              setContextMenu(null);
-              handleDelete(file);
-            }
-          }}
-        />
-      </VStack>
-    </ContextMenu>
-  );
-
-  const renderFileMenu = (menu: { x: number; y: number }, file: SftpFile) => (
-    <ContextMenu x={menu.x} y={menu.y} onClose={() => setContextMenu(null)}>
-      <VStack align="stretch" gap={0}>
-        {isBatchSelection(file) && (
-          <ContextMenuItem
-            icon={LuDownload}
-            label={t('sftp.downloadSelected', { count: selectedFiles.length })}
-            onClick={() => void handleDownloadSelected()}
-          />
-        )}
-        <ContextMenuItem
-          icon={LuExternalLink}
-          color="blue.fg"
-          label={t('sftp.menu.openFile')}
-          onClick={() => {
-            setContextMenu(null);
-            openFile(activeSessionId, file.name);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuCode}
-          label={t('sftp.menu.editFile')}
-          onClick={() => {
-            const path = currentPath.endsWith('/')
-              ? `${currentPath}${file.name}`
-              : `${currentPath}/${file.name}`;
-            setEditorFile({ path, name: file.name });
-            setContextMenu(null);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuDownload}
-          label={t('sftp.menu.download')}
-          onClick={() => {
-            setContextMenu(null);
-            downloadFile(activeSessionId, file.name);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuCopy}
-          label={t('sftp.menu.duplicate')}
-          onClick={() => {
-            setContextMenu(null);
-            copyFile(activeSessionId, file.name, `copy_${file.name}`);
-          }}
-        />
-        <ContextMenuSeparator />
-        {renderCopyPathItems(file)}
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          icon={LuInfo}
-          label={t('sftp.menu.properties')}
-          onClick={() => {
-            setContextMenu(null);
-            setPropertiesFile(file);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuPencil}
-          label={t('sftp.menu.rename')}
-          onClick={() => {
-            setRenamingFile(file.name);
-            setRenameValue(file.name);
-            setContextMenu(null);
-          }}
-        />
-        <ContextMenuItem
-          icon={LuTrash2}
-          color="red.fg"
-          label={
-            isBatchSelection(file)
-              ? t('sftp.deleteSelected', { count: selectedFiles.length })
-              : t('sftp.delete')
-          }
-          onClick={() => {
-            if (isBatchSelection(file)) {
-              void handleDeleteSelected();
-            } else {
-              setContextMenu(null);
-              handleDelete(file);
-            }
-          }}
-        />
-      </VStack>
-    </ContextMenu>
-  );
-
   return (
-    <VStack
-      align="stretch"
-      h="full"
-      minH={0}
-      overflow="hidden"
-      gap={0}
-      position="relative"
-      ref={panelRef}
-    >
-      {dragActive && (
-        <Box
-          position="absolute"
-          top={0}
-          right={0}
-          bottom={0}
-          left={0}
-          bg="blue.fg"
-          border="1px dashed"
-          borderColor="blue.fg"
-          borderRadius="md"
-          opacity={0.15}
-          pointerEvents="none"
-          zIndex={10}
-        />
-      )}
-      {/* SFTP Toolbar */}
-      <HStack
-        p={2}
-        borderBottom="1px solid"
-        borderColor="border.subtle"
-        justify="space-between"
-        bg="bg.panel"
-      >
-        <HStack gap={1}>
+    <div className={styles.panel} ref={panelRef}>
+      <AnimatePresence>
+        {dragActive && (
+          <motion.div
+            className={styles.dropZone}
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={tweenFast}
+          />
+        )}
+      </AnimatePresence>
+
+      <div className={styles.toolbar}>
+        <div className={styles.tools}>
           <IconButton
-            aria-label={t('sftp.toolbar.upload')}
-            size="xs"
-            variant="ghost"
+            icon={LuUpload}
+            label={t('sftp.toolbar.upload')}
+            tooltipContent={t('sftp.toolbar.uploadFile')}
+            size="sm"
             onClick={() => uploadFile(activeSessionId)}
-            color="blue.fg"
-            title={t('sftp.toolbar.uploadFile')}
-          >
-            <LuUpload size={14} />
-          </IconButton>
+          />
           <IconButton
-            aria-label={t('sftp.toolbar.newFolder')}
-            size="xs"
-            variant="ghost"
+            icon={LuFolderPlus}
+            label={t('sftp.toolbar.newFolder')}
+            size="sm"
             onClick={() => setCreatePrompt('folder')}
-            color="blue.fg"
-            title={t('sftp.toolbar.newFolder')}
-          >
-            <LuFolderPlus size={14} />
-          </IconButton>
+          />
           <IconButton
-            aria-label={t('sftp.toolbar.newFile')}
-            size="xs"
-            variant="ghost"
+            icon={LuFilePlus}
+            label={t('sftp.toolbar.newFile')}
+            size="sm"
             onClick={() => setCreatePrompt('file')}
-            color="blue.fg"
-            title={t('sftp.toolbar.newFile')}
-          >
-            <LuFilePlus size={14} />
-          </IconButton>
+          />
           <IconButton
-            aria-label={t('sftp.toolbar.up')}
-            size="xs"
-            variant="ghost"
+            icon={LuArrowUp}
+            label={t('sftp.toolbar.up')}
+            size="sm"
             onClick={() => cd(activeSessionId, '..')}
-            color="fg.muted"
-          >
-            <LuArrowUp size={14} />
-          </IconButton>
+          />
           <IconButton
-            aria-label={t('sftp.toolbar.refresh')}
-            size="xs"
-            variant="ghost"
+            icon={isLoading ? LoadingIcon : LuRefreshCw}
+            label={t('sftp.toolbar.refresh')}
+            size="sm"
+            disabled={isLoading}
+            aria-busy={isLoading || undefined}
             onClick={() => refresh(activeSessionId)}
-            loading={isLoading}
-            color="blue.fg"
-          >
-            <LuRefreshCw size={14} />
-          </IconButton>
-        </HStack>
-        <Text fontSize="10px" color="fg.muted" fontWeight="bold">
+          />
+        </div>
+        <Text size="sm" tone="muted" weight="medium" truncate>
           {t('sftp.title')}
         </Text>
-      </HStack>
+      </div>
 
-      {/* Path Display */}
-      <Box p={2} bg="bg.muted" borderBottom="1px solid" borderColor="border.subtle">
-        {renderBreadcrumbs()}
-      </Box>
+      {renderBreadcrumbs()}
 
-      <HStack px={2} py={1} borderBottom="1px solid" borderColor="border.subtle" gap={1}>
-        <Icon as={LuSearch} boxSize="12px" color="fg.subtle" aria-hidden="true" />
+      <div className={styles.filter}>
         <Input
-          size="xs"
-          variant="subtle"
+          size="sm"
+          icon={LuSearch}
           value={filterQuery}
           placeholder={t('sftp.filterPlaceholder')}
           aria-label={t('sftp.filter')}
@@ -881,34 +899,27 @@ const SftpSidebar: React.FC = () => {
           onKeyDown={(event) => {
             if (event.key === 'Escape') setFilterQuery('');
           }}
+          trailing={
+            filterQuery ? (
+              <IconButton
+                icon={LuX}
+                label={t('sftp.clearFilter')}
+                size="xs"
+                tooltip={false}
+                onClick={() => {
+                  setFilterQuery('');
+                  clearSelection();
+                }}
+              />
+            ) : undefined
+          }
         />
-        {filterQuery && (
-          <IconButton
-            aria-label={t('sftp.clearFilter')}
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              setFilterQuery('');
-              clearSelection();
-            }}
-          >
-            <LuX size={12} />
-          </IconButton>
-        )}
-      </HStack>
+      </div>
 
       <TransferQueue />
 
-      {/* File List */}
-      <VStack
-        align="stretch"
-        flex={1}
-        minH={0}
-        overflowY="auto"
-        gap={0}
-        px={1}
-        pb={2}
-        className="custom-scrollbar"
+      <div
+        className={styles.list}
         role="listbox"
         aria-multiselectable="true"
         aria-label={t('sftp.files')}
@@ -943,117 +954,18 @@ const SftpSidebar: React.FC = () => {
           setContextMenu({ x: e.clientX, y: e.clientY, file: null });
         }}
       >
-        {isLoading && files.length === 0 ? (
-          <Flex p={8} justify="center">
-            <Spinner size="sm" color="#38bdf8" />
-          </Flex>
-        ) : error ? (
-          <Box p={4}>
-            <Text color="red.400" fontSize="11px">
-              {t('sftp.errorPrefix', { message: error })}
-            </Text>
-          </Box>
-        ) : visibleFiles.length === 0 && files.length > 0 ? (
-          <Box p={4}>
-            <Text color="fg.muted" fontSize="11px">
-              {t('sftp.noMatches', { query: filterQuery.trim() })}
-            </Text>
-          </Box>
-        ) : (
-          visibleFiles.map((file, index) => {
-            const isSelected = selectedNames.has(file.name);
-            return (
-              <HStack
-                key={`${file.name}-${file.is_dir}`}
-                data-sftp-row
-                role="option"
-                aria-label={file.name}
-                aria-selected={isSelected}
-                tabIndex={0}
-                p={2}
-                borderRadius="4px"
-                cursor="pointer"
-                bg={isSelected ? 'blue.subtle' : undefined}
-                _hover={{ bg: isSelected ? 'blue.muted' : 'bg.emphasized' }}
-                onClick={(event) => handleSelect(file, index, event)}
-                onDoubleClick={() => handleFileClick(file)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    handleFileClick(file);
-                  } else if (event.key === ' ') {
-                    event.preventDefault();
-                    handleSelect(file, index, event);
-                  }
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (!selectedNames.has(file.name)) {
-                    setSelectedNames(new Set([file.name]));
-                    lastSelectedIndexRef.current = index;
-                  }
-                  setContextMenu({ x: e.clientX, y: e.clientY, file });
-                }}
-                gap={3}
-                transition="background 0.15s"
-              >
-                <Icon as={getFileIcon(file)} boxSize="14px" color={getFileVisual(file).color} />
-                <VStack align="flex-start" gap={0} flex={1} overflow="hidden">
-                  {renamingFile === file.name ? (
-                    <Box w="full" py={1}>
-                      <input
-                        autoFocus
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onBlur={handleRename}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleRename();
-                          if (e.key === 'Escape') setRenamingFile(null);
-                        }}
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                          background: 'var(--chakra-colors-bg-muted)',
-                          border: '1px solid var(--chakra-colors-blue-fg)',
-                          borderRadius: '2px',
-                          color: 'var(--chakra-colors-fg)',
-                          fontSize: '12px',
-                          padding: '2px 4px',
-                          width: '100%',
-                          outline: 'none',
-                        }}
-                      />
-                    </Box>
-                  ) : (
-                    <>
-                      <Text
-                        fontSize="12px"
-                        color="fg"
-                        lineClamp={1}
-                        fontWeight={file.is_dir ? '500' : '400'}
-                      >
-                        {file.name}
-                      </Text>
-                      <Text fontSize="9px" color="fg.muted" lineClamp={1}>
-                        {!file.is_dir ? `${formatFileSize(file.size)}  ` : ''}
-                        {formatMetaDetails(file)}
-                      </Text>
-                    </>
-                  )}
-                </VStack>
-              </HStack>
-            );
-          })
-        )}
-      </VStack>
+        {renderFileList()}
+      </div>
 
-      {contextMenu && contextMenu.file === null && renderBlankMenu(contextMenu)}
-
-      {contextMenu && contextMenu.file?.is_dir && renderFolderMenu(contextMenu, contextMenu.file)}
-
-      {contextMenu && contextMenu.file && !contextMenu.file.is_dir
-        ? renderFileMenu(contextMenu, contextMenu.file)
-        : null}
+      {contextMenu && (
+        <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu}>
+          {contextMenu.file === null
+            ? renderBlankMenuItems()
+            : contextMenu.file.is_dir
+              ? renderFolderMenuItems(contextMenu.file)
+              : renderFileMenuItems(contextMenu.file)}
+        </ContextMenu>
+      )}
 
       <SftpEditorModal
         isOpen={!!editorFile}
@@ -1103,7 +1015,7 @@ const SftpSidebar: React.FC = () => {
         onConfirm={handleCreatePromptConfirm}
         onClose={() => setCreatePrompt(null)}
       />
-    </VStack>
+    </div>
   );
 };
 
