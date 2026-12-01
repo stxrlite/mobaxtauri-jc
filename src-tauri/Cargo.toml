@@ -48,3 +48,66 @@ tauri = { version = "2", features = ["test"] }
 futures = "0.3"
 # Paused-clock control for bandwidth throttling tests.
 tokio = { version = "1.50.0", features = ["test-util"] }
+
+# Debug builds (`tauri dev`) leave crypto unoptimized, which made saving to
+# the credential vault and SSH key exchange take seconds. Optimize only the
+# crypto crates; the app crate stays fast to rebuild and easy to debug.
+[profile.dev.package.aes]
+opt-level = 3
+
+[profile.dev.package."aes-gcm"]
+opt-level = 3
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.chacha20]
+opt-level = 3
+
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+
+[profile.dev.package."curve25519-dalek"]
+opt-level = 3
+
+[profile.dev.package."ed25519-dalek"]
+opt-level = 3
+
+[profile.dev.package."iota-crypto"]
+opt-level = 3
+
+[profile.dev.package.iota_stronghold]
+opt-level = 3
+
+[profile.dev.package."num-bigint-dig"]
+opt-level = 3
+
+[profile.dev.package.poly1305]
+opt-level = 3
+
+[profile.dev.package.ring]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3
+
+[profile.dev.package.russh]
+opt-level = 3
+
+[profile.dev.package."russh-cryptovec"]
+opt-level = 3
+
+[profile.dev.package.scrypt]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package."stronghold-runtime"]
+opt-level = 3
+
+[profile.dev.package.stronghold_engine]
+opt-level = 3
