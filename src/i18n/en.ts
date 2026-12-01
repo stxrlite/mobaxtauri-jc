@@ -654,6 +654,7 @@ export const en = {
   'terminal.heading': 'Terminal',
   'terminal.theme.label': 'Color theme',
   'terminal.theme.matchApp': 'Match app appearance',
+  'terminal.theme.loading': 'Loading themes…',
   'terminal.fontSize': 'Font size',
   'terminal.lineHeight': 'Line height',
   'terminal.weight': 'Weight',

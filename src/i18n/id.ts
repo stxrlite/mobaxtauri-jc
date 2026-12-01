@@ -651,6 +651,7 @@ export const id: Record<TranslationKey, string> = {
   'terminal.heading': 'Terminal',
   'terminal.theme.label': 'Tema warna',
   'terminal.theme.matchApp': 'Ikuti tampilan aplikasi',
+  'terminal.theme.loading': 'Memuat tema…',
   'terminal.fontSize': 'Ukuran font',
   'terminal.lineHeight': 'Tinggi baris',
   'terminal.weight': 'Ketebalan',

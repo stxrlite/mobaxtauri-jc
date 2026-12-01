@@ -1,10 +1,17 @@
 import { useEffect, useState } from 'react';
+import { useAppearanceStore } from '../../store/useAppearanceStore';
 import { useTerminalAppearanceStore } from '../../store/useTerminalAppearanceStore';
 import { useTranslation } from '../../store/useLocaleStore';
 import type { TerminalFontWeight } from '../../types/terminalTheme';
-import { Field, Input, SegmentedControl, Select, Text } from '../../ui';
+import { Field, Input, Row, SegmentedControl, Spinner, Text } from '../../ui';
+import { resolveTerminalTheme } from '../../utils/terminalAppearance';
+import { ChoiceGrid, type ChoiceOption } from './ChoiceGrid';
 import { SettingsCard, SettingsNote, SettingsSection } from './SettingsLayout';
+import { TerminalThemePreview } from './TerminalThemePreview';
 import styles from './settings.module.css';
+
+/** Radio value for following the app's light or dark mode. */
+const MATCH_APP = '';
 
 export default function TerminalSettings() {
   const { t } = useTranslation();
@@ -13,27 +20,42 @@ export default function TerminalSettings() {
   const selectedThemeId = useTerminalAppearanceStore((state) => state.selectedThemeId);
   const fetchThemes = useTerminalAppearanceStore((state) => state.fetchThemes);
   const selectTheme = useTerminalAppearanceStore((state) => state.selectTheme);
+  const resolvedMode = useAppearanceStore((state) => state.resolvedMode);
 
   useEffect(() => {
     void fetchThemes();
   }, [fetchThemes]);
 
+  const options: ChoiceOption<string>[] = [
+    {
+      value: MATCH_APP,
+      label: t('terminal.theme.matchApp'),
+      preview: <TerminalThemePreview theme={resolveTerminalTheme(themes, null, resolvedMode)} />,
+    },
+    ...themes.map((theme) => ({
+      value: theme.id,
+      label: theme.name,
+      preview: <TerminalThemePreview theme={theme} />,
+    })),
+  ];
+
   return (
     <SettingsSection title={t('terminal.heading')} description={t('settings.terminal.description')}>
-      <SettingsCard rows>
-        <Field orientation="horizontal" label={t('terminal.theme.label')}>
-          <Select
-            className={styles.controlLg}
+      <SettingsCard title={t('terminal.theme.label')}>
+        {isLoadingThemes && themes.length === 0 ? (
+          <Row gap={2}>
+            <Spinner size="sm" />
+            <SettingsNote>{t('terminal.theme.loading')}</SettingsNote>
+          </Row>
+        ) : (
+          <ChoiceGrid
             aria-label={t('settings.terminal.colorThemeAria')}
-            value={selectedThemeId ?? ''}
+            minItemWidth="150px"
+            value={selectedThemeId ?? MATCH_APP}
             onChange={(value) => selectTheme(value || null)}
-            disabled={isLoadingThemes && themes.length === 0}
-            options={[
-              { value: '', label: t('terminal.theme.matchApp') },
-              ...themes.map((theme) => ({ value: theme.id, label: theme.name })),
-            ]}
+            options={options}
           />
-        </Field>
+        )}
       </SettingsCard>
       <TerminalFontSettings />
       <SettingsNote>{t('terminal.applyNote')}</SettingsNote>
