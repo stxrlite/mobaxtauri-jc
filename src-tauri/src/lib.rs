@@ -9,6 +9,7 @@ mod linux_graphics;
 pub mod local_fs;
 mod persistence;
 pub mod port_forward;
+pub mod quick_connect;
 mod recording;
 pub mod session_log;
 mod session_manager;
@@ -1328,6 +1329,11 @@ fn terminal_themes() -> Vec<crate::terminal_theme::TerminalTheme> {
 }
 
 #[tauri::command]
+fn quick_connect_parse(input: String) -> Result<crate::quick_connect::QuickConnectTarget, String> {
+    crate::quick_connect::parse_quick_connect(&input)
+}
+
+#[tauri::command]
 fn ui_theme_catalogue() -> crate::ui_theme::UiThemeCatalogue {
     crate::ui_theme::catalogue()
 }
@@ -1646,6 +1652,7 @@ pub fn run() {
             terminal_themes,
             ui_theme_catalogue,
             ui_theme_palette,
+            quick_connect_parse,
             ssh_agent_list_keys,
             ssh_forward_add_local,
             ssh_forward_add_dynamic,
