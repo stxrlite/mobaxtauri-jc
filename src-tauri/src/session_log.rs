@@ -271,9 +271,13 @@ impl SessionLogService {
                 .unwrap_or_default(),
             sanitize_session_id(session_id)
         );
-        let file = OpenOptions::new()
-            .create_new(true)
-            .write(true)
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        // Logs hold whatever the remote shell printed (tokens, config
+        // contents), so other local users must not be able to read them.
+        #[cfg(unix)]
+        options.mode(0o600);
+        let file = options
             .open(self.dir.join(&file_name))
             .await
             .map_err(|error| format!("Failed to create session log: {error}"))?;
@@ -582,6 +586,25 @@ mod tests {
             std::fs::read(dir.join(&logs[0].file_name)).expect("log content"),
             b"hello\n"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn start_creates_owner_only_log_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = prune_test_dir("mode");
+        let service = SessionLogService::new(dir.clone());
+        let mut writer = service.start("private").await.expect("start logging");
+        writer.close().await.expect("close");
+        drop(writer);
+
+        let logs = service.list().await.expect("list logs");
+        let mode = std::fs::metadata(dir.join(&logs[0].file_name))
+            .expect("log metadata")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
