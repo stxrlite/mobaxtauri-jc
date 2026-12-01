@@ -431,6 +431,8 @@ export const id: Record<TranslationKey, string> = {
   'app.tagDev': 'Tag: Pengembangan',
   'app.tagNone': 'Tag: Tidak Ada',
   'app.exportSession': 'Ekspor Sesi',
+  'app.moveToFolder': 'Pindahkan ke folder',
+  'app.removeFromFolder': 'Keluarkan dari folder',
   'app.deleteSession': 'Hapus Sesi',
   'app.editSnippet': 'Edit Snippet',
   'app.deleteSnippet': 'Hapus Snippet',

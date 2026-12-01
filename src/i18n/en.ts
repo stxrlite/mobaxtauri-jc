@@ -434,6 +434,8 @@ export const en = {
   'app.tagDev': 'Tag: Dev',
   'app.tagNone': 'Tag: None',
   'app.exportSession': 'Export Session',
+  'app.moveToFolder': 'Move to folder',
+  'app.removeFromFolder': 'Remove from folder',
   'app.deleteSession': 'Delete Session',
   'app.editSnippet': 'Edit Snippet',
   'app.deleteSnippet': 'Delete Snippet',

@@ -4,7 +4,9 @@ import {
   LuPlus,
   LuPencil,
   LuX,
+  LuFolder,
   LuFolderPlus,
+  LuFolderOutput,
   LuCode,
   LuTag,
   LuCopy,
@@ -32,7 +34,7 @@ import { useExportImport } from './hooks/useExportImport';
 import { useIdleLock } from './hooks/useIdleLock';
 import { useSftpTransferEvents } from './hooks/useSftpTransferEvents';
 import { NavRail, type MainView } from './components/NavRail';
-import { ContextMenu, MenuItem, MenuSeparator, springSoft, toaster } from './ui';
+import { ContextMenu, MenuItem, MenuLabel, MenuSeparator, springSoft, toaster } from './ui';
 import styles from './App.module.css';
 import { findOpenInstanceId, Session, useSessionStore } from './store/useSessionStore';
 import { useTerminalAppearanceStore } from './store/useTerminalAppearanceStore';
@@ -102,6 +104,7 @@ function App() {
   const [duplicateSource, setDuplicateSource] = useState<Session | undefined>(undefined);
   const sessions = useSessionStore((state) => state.sessions);
   const snippets = useSessionStore((state) => state.snippets);
+  const folders = useSessionStore((state) => state.folders);
   const activeSessionId = useSessionStore((state) => state.activeSessionId);
   const openTabs = useSessionStore((state) => state.openTabs);
   const openNewInstance = useSessionStore((state) => state.openNewInstance);
@@ -884,6 +887,38 @@ function App() {
                   updateSession(id, { tag: undefined });
                 }}
               />
+              {folders.length > 0 && (
+                <>
+                  <MenuSeparator />
+                  <MenuLabel>{t('app.moveToFolder')}</MenuLabel>
+                  {folders.map((folder) => (
+                    <MenuItem
+                      key={folder.id}
+                      icon={LuFolder}
+                      label={folder.name}
+                      checked={
+                        sessions.find((s) => s.id === sidebarMenu.id)?.folderId === folder.id
+                      }
+                      onSelect={() => {
+                        const id = sidebarMenu.id!;
+                        setSidebarMenu(null);
+                        useSessionStore.getState().moveSessionToFolder(id, folder.id);
+                      }}
+                    />
+                  ))}
+                  {sessions.find((s) => s.id === sidebarMenu.id)?.folderId && (
+                    <MenuItem
+                      icon={LuFolderOutput}
+                      label={t('app.removeFromFolder')}
+                      onSelect={() => {
+                        const id = sidebarMenu.id!;
+                        setSidebarMenu(null);
+                        useSessionStore.getState().moveSessionToFolder(id, null);
+                      }}
+                    />
+                  )}
+                </>
+              )}
               <MenuSeparator />
               <MenuItem
                 icon={LuDownload}
