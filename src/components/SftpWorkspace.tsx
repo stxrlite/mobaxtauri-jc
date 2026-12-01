@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Flex, HStack, Text } from '@chakra-ui/react';
+import {
+  LuDownload,
+  LuFolderPlus,
+  LuFolderSync,
+  LuPencil,
+  LuServer,
+  LuTrash2,
+  LuUnplug,
+  LuUpload,
+} from 'react-icons/lu';
 import { ask } from '@tauri-apps/plugin-dialog';
 import FilePane, { type PaneEntry } from './FilePane';
 import TransferQueue from './TransferQueue';
@@ -11,7 +20,8 @@ import { joinLocalPath } from '../utils/localPath';
 import { loadFileSort, saveFileSort, sortPaneEntries, type FileSort } from '../utils/filePaneSort';
 import PromptModal from './PromptModal';
 import SyncPreviewModal from './SyncPreviewModal';
-import { toaster } from './ui/toaster';
+import { Button, EmptyState, Heading, IconButton, Select, Spacer, toaster } from '../ui';
+import styles from './SftpWorkspace.module.css';
 
 const LOCAL_DRAG_MIME = 'application/x-mobaxtauri-local';
 const REMOTE_DRAG_MIME = 'application/x-mobaxtauri-remote';
@@ -194,196 +204,166 @@ const SftpWorkspace: React.FC = () => {
     }
   };
 
+  const renderPanes = () => {
+    if (!activeSession) {
+      return (
+        <EmptyState
+          icon={LuServer}
+          title={t('files.chooseSession')}
+          description={t('files.chooseSessionHint')}
+          className={styles.state}
+        />
+      );
+    }
+    if (activeSession.status !== 'connected') {
+      return (
+        <EmptyState
+          icon={LuUnplug}
+          title={t('files.sessionNotConnected')}
+          description={t('files.sessionNotConnectedHint')}
+          className={styles.state}
+        />
+      );
+    }
+    return (
+      <div className={styles.panes}>
+        <FilePane
+          key={`local-${localPath ?? 'home'}`}
+          title={t('files.local')}
+          path={localPath}
+          parent={localParent}
+          entries={sortPaneEntries(localPaneEntries, localSort)}
+          sortProps={{
+            sort: localSort,
+            onSortChange: setLocalSort,
+            labels: sortLabels,
+            ariaLabels: sortAriaLabels,
+          }}
+          isLoading={localLoading}
+          error={localError}
+          emptyLabel={t('files.empty')}
+          pathPlaceholder={t('files.pathPlaceholder')}
+          upLabel={t('files.up')}
+          refreshLabel={t('files.refresh')}
+          onOpen={(entry) => {
+            if (entry.isDir) void cdLocal(entry.path);
+          }}
+          onUp={() => void localUp()}
+          onRefresh={() => void refreshLocal()}
+          onPathSubmit={(path) => {
+            if (path) void cdLocal(path);
+          }}
+          dragMime={LOCAL_DRAG_MIME}
+          acceptMime={REMOTE_DRAG_MIME}
+          onDropEntries={(entries) => void downloadRemoteEntries(entries)}
+          toolbar={
+            <IconButton
+              icon={LuFolderPlus}
+              label={t('files.newFolder')}
+              size="sm"
+              onClick={() => setLocalPrompt({ kind: 'new-folder' })}
+            />
+          }
+          actions={(selected) => (
+            <>
+              <IconButton
+                icon={LuUpload}
+                label={t('files.uploadSelected', { count: selected.length })}
+                size="sm"
+                onClick={() => void uploadLocalEntries(selected)}
+              />
+              {selected.length === 1 && (
+                <IconButton
+                  icon={LuPencil}
+                  label={t('files.rename')}
+                  size="sm"
+                  onClick={() => setLocalPrompt({ kind: 'rename', entry: selected[0] })}
+                />
+              )}
+              <IconButton
+                icon={LuTrash2}
+                label={t('files.delete')}
+                size="sm"
+                variant="danger"
+                onClick={() => void deleteLocalEntries(selected)}
+              />
+            </>
+          )}
+        />
+        <FilePane
+          key={`remote-${activeSession.id}-${remotePath}`}
+          title={t('files.remote')}
+          path={remotePath}
+          parent={remotePath === '/' ? null : remotePath.replace(/\/[^/]+\/?$/, '') || '/'}
+          entries={sortPaneEntries(remotePaneEntries, remoteSort)}
+          sortProps={{
+            sort: remoteSort,
+            onSortChange: setRemoteSort,
+            labels: sortLabels,
+            ariaLabels: sortAriaLabels,
+          }}
+          isLoading={remoteLoading}
+          error={remoteError}
+          emptyLabel={t('files.empty')}
+          pathPlaceholder={t('files.pathPlaceholder')}
+          upLabel={t('files.up')}
+          refreshLabel={t('files.refresh')}
+          onOpen={(entry) => {
+            if (entry.isDir) void cdRemote(activeSession.id, entry.path);
+            else void openRemoteFile(activeSession.id, entry.path);
+          }}
+          onUp={() => void cdRemote(activeSession.id, '..')}
+          onRefresh={() => void fetchRemote(activeSession.id)}
+          onPathSubmit={(path) => {
+            if (path) void fetchRemote(activeSession.id, path);
+          }}
+          dragMime={REMOTE_DRAG_MIME}
+          acceptMime={LOCAL_DRAG_MIME}
+          onDropEntries={(entries) => void uploadLocalEntries(entries)}
+          actions={(selected) => (
+            <IconButton
+              icon={LuDownload}
+              label={t('files.downloadSelected', { count: selected.length })}
+              size="sm"
+              onClick={() => void downloadRemoteEntries(selected)}
+            />
+          )}
+        />
+      </div>
+    );
+  };
+
   return (
-    <Flex direction="column" flex={1} minH={0} bg="bg.panel" overflow="hidden">
-      <HStack
-        px={4}
-        py={2}
-        justify="space-between"
-        borderBottom="1px solid"
-        borderColor="border.subtle"
-        bg="bg.muted"
-      >
-        <HStack gap={3}>
-          <Text fontSize="14px" fontWeight="bold" color="fg">
-            {t('files.title')}
-          </Text>
-          <Button
-            size="xs"
-            variant="subtle"
-            colorPalette="blue"
-            onClick={() => setSyncOpen(true)}
-            disabled={!activeSession || activeSession.status !== 'connected'}
-          >
-            {t('sync.title')}
-          </Button>
-          <select
-            aria-label={t('files.session')}
-            value={activeSession?.id ?? ''}
-            onChange={(event) => {
-              if (event.target.value) setActiveSession(event.target.value);
-            }}
-            disabled={sshSessions.length === 0}
-            style={{
-              width: 220,
-              height: 26,
-              background: 'transparent',
-              border: '1px solid var(--chakra-colors-border-subtle)',
-              borderRadius: 4,
-              padding: '0 6px',
-              fontSize: 12,
-              color: 'inherit',
-            }}
-          >
-            <option value="" style={{ background: 'var(--chakra-colors-bg-panel)' }}>
-              {t('files.chooseSession')}
-            </option>
-            {sshSessions.map((session) => (
-              <option
-                key={session.id}
-                value={session.id}
-                style={{ background: 'var(--chakra-colors-bg-panel)' }}
-              >
-                {session.name}
-              </option>
-            ))}
-          </select>
-        </HStack>
-      </HStack>
+    <div className={styles.workspace}>
+      <header className={styles.header}>
+        <Heading level={2} size="lg">
+          {t('files.title')}
+        </Heading>
+        <Spacer />
+        <Select
+          size="sm"
+          className={styles.session}
+          aria-label={t('files.session')}
+          value={activeSession?.id ?? null}
+          placeholder={t('files.chooseSession')}
+          options={sshSessions.map((session) => ({ value: session.id, label: session.name }))}
+          onChange={setActiveSession}
+          disabled={sshSessions.length === 0}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={LuFolderSync}
+          onClick={() => setSyncOpen(true)}
+          disabled={!activeSession || activeSession.status !== 'connected'}
+        >
+          {t('sync.title')}
+        </Button>
+      </header>
 
       <TransferQueue maxHeight="150px" />
 
-      {!activeSession ? (
-        <Flex flex={1} align="center" justify="center" direction="column" gap={2}>
-          <Text fontSize="13px" color="fg.muted">
-            {t('files.chooseSession')}
-          </Text>
-          <Text fontSize="11px" color="fg.subtle">
-            {t('files.chooseSessionHint')}
-          </Text>
-        </Flex>
-      ) : activeSession.status !== 'connected' ? (
-        <Flex flex={1} align="center" justify="center" direction="column" gap={2}>
-          <Text fontSize="13px" color="red.fg">
-            {t('files.sessionNotConnected')}
-          </Text>
-          <Text fontSize="11px" color="fg.subtle">
-            {t('files.sessionNotConnectedHint')}
-          </Text>
-        </Flex>
-      ) : (
-        <Flex flex={1} minH={0} gap="1px" bg="border.subtle">
-          <FilePane
-            key={`local-${localPath ?? 'home'}`}
-            title={t('files.local')}
-            path={localPath}
-            parent={localParent}
-            entries={sortPaneEntries(localPaneEntries, localSort)}
-            sortProps={{
-              sort: localSort,
-              onSortChange: setLocalSort,
-              labels: sortLabels,
-              ariaLabels: sortAriaLabels,
-            }}
-            isLoading={localLoading}
-            error={localError}
-            emptyLabel={t('files.empty')}
-            pathPlaceholder={t('files.pathPlaceholder')}
-            upLabel={t('files.up')}
-            refreshLabel={t('files.refresh')}
-            onOpen={(entry) => {
-              if (entry.isDir) void cdLocal(entry.path);
-            }}
-            onUp={() => void localUp()}
-            onRefresh={() => void refreshLocal()}
-            onPathSubmit={(path) => {
-              if (path) void cdLocal(path);
-            }}
-            dragMime={LOCAL_DRAG_MIME}
-            acceptMime={REMOTE_DRAG_MIME}
-            onDropEntries={(entries) => void downloadRemoteEntries(entries)}
-            toolbar={
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => setLocalPrompt({ kind: 'new-folder' })}
-              >
-                {t('files.newFolder')}
-              </Button>
-            }
-            actions={(selected) => (
-              <>
-                <Button
-                  size="xs"
-                  variant="subtle"
-                  colorPalette="blue"
-                  onClick={() => void uploadLocalEntries(selected)}
-                >
-                  {t('files.uploadSelected', { count: selected.length })}
-                </Button>
-                {selected.length === 1 && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => setLocalPrompt({ kind: 'rename', entry: selected[0] })}
-                  >
-                    {t('files.rename')}
-                  </Button>
-                )}
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  colorPalette="red"
-                  onClick={() => void deleteLocalEntries(selected)}
-                >
-                  {t('files.delete')}
-                </Button>
-              </>
-            )}
-          />
-          <FilePane
-            key={`remote-${activeSession.id}-${remotePath}`}
-            title={t('files.remote')}
-            path={remotePath}
-            parent={remotePath === '/' ? null : remotePath.replace(/\/[^/]+\/?$/, '') || '/'}
-            entries={sortPaneEntries(remotePaneEntries, remoteSort)}
-            sortProps={{
-              sort: remoteSort,
-              onSortChange: setRemoteSort,
-              labels: sortLabels,
-              ariaLabels: sortAriaLabels,
-            }}
-            isLoading={remoteLoading}
-            error={remoteError}
-            emptyLabel={t('files.empty')}
-            pathPlaceholder={t('files.pathPlaceholder')}
-            upLabel={t('files.up')}
-            refreshLabel={t('files.refresh')}
-            onOpen={(entry) => {
-              if (entry.isDir) void cdRemote(activeSession.id, entry.path);
-              else void openRemoteFile(activeSession.id, entry.path);
-            }}
-            onUp={() => void cdRemote(activeSession.id, '..')}
-            onRefresh={() => void fetchRemote(activeSession.id)}
-            onPathSubmit={(path) => {
-              if (path) void fetchRemote(activeSession.id, path);
-            }}
-            dragMime={REMOTE_DRAG_MIME}
-            acceptMime={LOCAL_DRAG_MIME}
-            onDropEntries={(entries) => void uploadLocalEntries(entries)}
-            actions={(selected) => (
-              <Button
-                size="xs"
-                variant="subtle"
-                colorPalette="blue"
-                onClick={() => void downloadRemoteEntries(selected)}
-              >
-                {t('files.downloadSelected', { count: selected.length })}
-              </Button>
-            )}
-          />
-        </Flex>
-      )}
+      {renderPanes()}
 
       <SyncPreviewModal
         isOpen={syncOpen}
@@ -411,7 +391,7 @@ const SftpWorkspace: React.FC = () => {
         onConfirm={(values) => void confirmLocalPrompt(values)}
         onClose={() => setLocalPrompt(null)}
       />
-    </Flex>
+    </div>
   );
 };
 

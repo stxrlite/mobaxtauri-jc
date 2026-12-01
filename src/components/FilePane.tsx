@@ -1,9 +1,45 @@
-import React, { useRef, useState } from 'react';
-import { Box, Button, Flex, HStack, Icon, Input, Spinner, Text } from '@chakra-ui/react';
-import { LuArrowUp, LuArrowDown, LuFile, LuFolder, LuLink, LuRefreshCw } from 'react-icons/lu';
+import React, { createElement, Fragment, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import type { IconType } from 'react-icons';
+import {
+  LuArrowUp,
+  LuChevronUp,
+  LuCircleAlert,
+  LuFile,
+  LuFileArchive,
+  LuFileCode2,
+  LuFileCog,
+  LuFileImage,
+  LuFileJson,
+  LuFileKey,
+  LuFileMusic,
+  LuFileSpreadsheet,
+  LuFileTerminal,
+  LuFileText,
+  LuFileVideo,
+  LuFolder,
+  LuFolderOpen,
+  LuLink,
+  LuRefreshCw,
+} from 'react-icons/lu';
+import { useTranslation } from '../store/useLocaleStore';
 import { formatFileSize } from '../utils/formatFileSize';
 import type { FileSort, FileSortField } from '../utils/filePaneSort';
 import { toggleFileSort } from '../utils/filePaneSort';
+import {
+  Button,
+  EmptyState,
+  IconButton,
+  Input,
+  Spacer,
+  Spinner,
+  Text,
+  cx,
+  springSnappy,
+  tweenBase,
+  tweenFast,
+} from '../ui';
+import styles from './FilePane.module.css';
 
 export interface PaneEntry {
   key: string;
@@ -48,6 +84,15 @@ interface FilePaneProps {
   sortProps?: FilePaneSortProps;
 }
 
+/** Placeholder for values a listing does not have. */
+const EMPTY = '-';
+
+/** Only the first rows of a fresh listing animate in; the rest just appear. */
+const STAGGER_ROWS = 30;
+const ROW_STAGGER = 0.012;
+const ROW_HIDDEN = { opacity: 0, y: 6 };
+const ROW_VISIBLE = { opacity: 1, y: 0 };
+
 const formatModified = (seconds: number | null): string =>
   seconds
     ? new Date(seconds * 1000).toLocaleString(undefined, {
@@ -57,71 +102,142 @@ const formatModified = (seconds: number | null): string =>
         hour: '2-digit',
         minute: '2-digit',
       })
-    : '?';
+    : EMPTY;
 
-const PaneSortHeader: React.FC<FilePaneSortProps> = ({
+const FILE_ICONS: { icon: IconType; extensions: string[] }[] = [
+  {
+    icon: LuFileCode2,
+    extensions: [
+      'js',
+      'jsx',
+      'mjs',
+      'cjs',
+      'ts',
+      'tsx',
+      'rs',
+      'go',
+      'py',
+      'java',
+      'kt',
+      'swift',
+      'c',
+      'cpp',
+      'h',
+      'hpp',
+      'cs',
+      'php',
+      'rb',
+      'html',
+      'htm',
+      'xml',
+      'vue',
+      'svelte',
+    ],
+  },
+  { icon: LuFileTerminal, extensions: ['sh', 'bash', 'zsh', 'fish', 'ps1'] },
+  { icon: LuFileJson, extensions: ['json'] },
+  { icon: LuFileCog, extensions: ['yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'env'] },
+  { icon: LuFileText, extensions: ['txt', 'md', 'rtf', 'log'] },
+  { icon: LuFileImage, extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'bmp'] },
+  { icon: LuFileVideo, extensions: ['mp4', 'mkv', 'avi', 'mov', 'webm'] },
+  { icon: LuFileMusic, extensions: ['mp3', 'wav', 'flac', 'ogg', 'm4a'] },
+  { icon: LuFileSpreadsheet, extensions: ['csv', 'xls', 'xlsx', 'ods'] },
+  { icon: LuFileArchive, extensions: ['zip', 'rar', 'tar', 'gz', 'bz2', 'xz', '7z', 'iso'] },
+  { icon: LuFileKey, extensions: ['pem', 'key', 'crt', 'ppk', 'pub'] },
+];
+
+const iconFor = (entry: PaneEntry): IconType => {
+  if (entry.isSymlink) return LuLink;
+  if (entry.isDir) return LuFolder;
+  const extension = entry.name.includes('.') ? entry.name.split('.').pop()?.toLowerCase() : '';
+  return FILE_ICONS.find(({ extensions }) => extensions.includes(extension ?? ''))?.icon ?? LuFile;
+};
+
+const SORT_FIELDS: FileSortField[] = ['name', 'size', 'modified'];
+
+interface PaneSortHeaderProps extends FilePaneSortProps {
+  /** Shown as a fourth, unsortable column when the listing has permissions. */
+  permissionsLabel?: string;
+}
+
+const PaneSortHeader: React.FC<PaneSortHeaderProps> = ({
   sort,
   onSortChange,
   labels,
   ariaLabels,
-}) => {
-  const columns: { field: FileSortField; label: string; minW: string; align: 'left' | 'right' }[] =
-    [
-      { field: 'name', label: labels.name, minW: '0', align: 'left' },
-      { field: 'size', label: labels.size, minW: '64px', align: 'right' },
-      { field: 'modified', label: labels.modified, minW: '120px', align: 'right' },
-    ];
-  return (
-    <Flex
-      position="sticky"
-      top={0}
-      zIndex={1}
-      px={3}
-      py={1}
-      gap={2}
-      bg="bg.muted"
-      borderBottom="1px solid"
-      borderColor="border.subtle"
-      data-testid="pane-sort-header"
-    >
-      {columns.map((column) => {
-        const active = sort.field === column.field;
-        return (
-          <button
-            key={column.field}
-            type="button"
-            style={{
-              flex: column.field === 'name' ? 1 : undefined,
-              minWidth: column.minW === '0' ? undefined : column.minW,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: column.align === 'right' ? 'flex-end' : 'flex-start',
-              gap: 4,
-              fontSize: '10px',
-              fontWeight: 'bold',
-              color: active ? 'var(--chakra-colors-blue-fg)' : 'var(--chakra-colors-fg-muted)',
-              cursor: 'pointer',
-              textTransform: 'uppercase',
-              background: 'transparent',
-              border: 'none',
-              padding: 0,
-            }}
-            aria-label={ariaLabels[column.field]}
-            onClick={() => onSortChange(toggleFileSort(sort, column.field))}
+  permissionsLabel,
+}) => (
+  <div
+    className={cx(styles.columns, styles.sortHeader, permissionsLabel && styles.withPermissions)}
+  >
+    {SORT_FIELDS.map((field) => {
+      const active = sort.field === field;
+      return (
+        <button
+          key={field}
+          type="button"
+          className={cx(
+            styles.sortButton,
+            field !== 'name' && styles.alignEnd,
+            field === 'modified' && styles.optional,
+            active && styles.sortActive,
+          )}
+          aria-label={ariaLabels[field]}
+          onClick={() => onSortChange(toggleFileSort(sort, field))}
+        >
+          <span className={styles.sortLabel}>{labels[field]}</span>
+          <motion.span
+            className={styles.sortChevron}
+            initial={false}
+            animate={{ opacity: active ? 1 : 0, rotate: active && sort.descending ? 180 : 0 }}
+            transition={springSnappy}
           >
-            {column.label}
-            {active &&
-              (sort.descending ? (
-                <Icon as={LuArrowDown} boxSize="10px" />
-              ) : (
-                <Icon as={LuArrowUp} boxSize="10px" />
-              ))}
-          </button>
-        );
-      })}
-    </Flex>
+            <LuChevronUp aria-hidden />
+          </motion.span>
+        </button>
+      );
+    })}
+    {permissionsLabel && (
+      <span className={cx(styles.columnLabel, styles.optional)}>{permissionsLabel}</span>
+    )}
+  </div>
+);
+
+interface PaneRowsProps extends React.HTMLAttributes<HTMLDivElement> {
+  entries: PaneEntry[];
+  renderRow: (entry: PaneEntry, index: number) => React.ReactNode;
+}
+
+/**
+ * The listbox of rows. Which rows animate in is decided once, when a fresh
+ * listing mounts, so re-sorting keeps every row in place instead of
+ * replaying the entrance.
+ */
+function PaneRows({ entries, renderRow, ...listProps }: PaneRowsProps) {
+  const [entering] = useState(
+    () => new Set(entries.slice(0, STAGGER_ROWS).map((entry) => entry.key)),
   );
-};
+  return (
+    <div {...listProps}>
+      {entries.map((entry, index) =>
+        entering.has(entry.key) ? (
+          // Rows stay plain elements: motion components consume onDragStart,
+          // which the native drag and drop between panes relies on.
+          <motion.div
+            key={entry.key}
+            initial={ROW_HIDDEN}
+            animate={ROW_VISIBLE}
+            transition={{ ...tweenBase, delay: index * ROW_STAGGER }}
+          >
+            {renderRow(entry, index)}
+          </motion.div>
+        ) : (
+          <Fragment key={entry.key}>{renderRow(entry, index)}</Fragment>
+        ),
+      )}
+    </div>
+  );
+}
 
 const FilePane: React.FC<FilePaneProps> = ({
   title,
@@ -145,12 +261,14 @@ const FilePane: React.FC<FilePaneProps> = ({
   actions,
   sortProps,
 }) => {
+  const { t } = useTranslation();
   const [pathDraft, setPathDraft] = useState(path ?? '');
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [dragOver, setDragOver] = useState(false);
   const lastIndexRef = useRef<number | null>(null);
 
   const selectedEntries = entries.filter((entry) => selectedPaths.has(entry.path));
+  const showPermissions = entries.some((entry) => entry.permissions);
 
   const selectEntry = (entry: PaneEntry, index: number, event: React.MouseEvent) => {
     setSelectedPaths((current) => {
@@ -194,45 +312,142 @@ const FilePane: React.FC<FilePaneProps> = ({
     lastIndexRef.current = nextIndex;
   };
 
-  return (
-    <Flex direction="column" minW={0} minH={0} flex={1} bg="bg.panel" overflow="hidden">
-      <Flex
-        direction="column"
-        gap={2}
-        px={3}
-        py={2}
-        borderBottom="1px solid"
-        borderColor="border.subtle"
-        bg="bg.muted"
+  const renderRow = (entry: PaneEntry, index: number) => {
+    const selected = selectedPaths.has(entry.path);
+    return (
+      <div
+        data-pane-row
+        role="option"
+        aria-selected={selected}
+        className={cx(
+          styles.columns,
+          styles.row,
+          showPermissions && styles.withPermissions,
+          selected && styles.selected,
+        )}
+        onClick={(event) => selectEntry(entry, index, event)}
+        onDoubleClick={() => onOpen(entry)}
+        draggable={Boolean(dragMime)}
+        onDragStart={(event) => {
+          if (!dragMime) return;
+          const dragged = selectedPaths.has(entry.path) ? selectedEntries : [entry];
+          event.dataTransfer.setData(dragMime, JSON.stringify(dragged));
+          event.dataTransfer.effectAllowed = 'copy';
+        }}
       >
-        <HStack justify="space-between" gap={2}>
-          <Text fontSize="12px" fontWeight="bold" color="fg">
+        <span className={styles.nameCell}>
+          {createElement(iconFor(entry), {
+            className: cx(styles.fileIcon, entry.isDir && styles.folderIcon),
+            'aria-hidden': true,
+          })}
+          <span className={cx(styles.fileName, entry.isDir && styles.folderName)}>
+            {entry.name}
+          </span>
+        </span>
+        <span className={cx(styles.cell, styles.numeric)}>
+          {entry.isDir ? EMPTY : formatFileSize(entry.size)}
+        </span>
+        <span className={cx(styles.cell, styles.numeric, styles.optional)}>
+          {formatModified(entry.modified)}
+        </span>
+        {showPermissions && (
+          <span className={cx(styles.cell, styles.mono, styles.optional)}>
+            {entry.permissions ?? EMPTY}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderContent = () => {
+    if (isLoading) {
+      return (
+        <div className={styles.loading}>
+          <Spinner size="sm" label={t('files.loading')} />
+        </div>
+      );
+    }
+    if (error) {
+      return (
+        <div role="alert">
+          <EmptyState
+            compact
+            icon={LuCircleAlert}
+            title={t('files.errorTitle')}
+            description={<span className={styles.errorText}>{error}</span>}
+            action={
+              <Button size="sm" variant="secondary" icon={LuRefreshCw} onClick={onRefresh}>
+                {refreshLabel}
+              </Button>
+            }
+          />
+        </div>
+      );
+    }
+    if (entries.length === 0) {
+      return <EmptyState compact icon={LuFolderOpen} title={emptyLabel} />;
+    }
+    return (
+      <PaneRows
+        entries={entries}
+        renderRow={renderRow}
+        className={styles.list}
+        role="listbox"
+        aria-label={title}
+        aria-multiselectable="true"
+        tabIndex={0}
+        onKeyDown={handleKeyDown}
+        onClick={(event) => {
+          if (!(event.target as HTMLElement).closest('[data-pane-row]')) {
+            setSelectedPaths(new Set());
+          }
+        }}
+      />
+    );
+  };
+
+  return (
+    <section className={styles.pane} aria-label={title}>
+      <header className={styles.header}>
+        <div className={styles.titleRow}>
+          <Text size="sm" weight="semibold" truncate>
             {title}
           </Text>
-          <HStack gap={1}>
-            <Button
-              size="xs"
-              variant="ghost"
+          {selectedEntries.length > 0 && (
+            <Text size="xs" tone="subtle" tabular truncate>
+              {t('files.selected', { count: selectedEntries.length })}
+            </Text>
+          )}
+          <Spacer />
+          <div className={styles.tools}>
+            <AnimatePresence initial={false}>
+              {actions && selectedEntries.length > 0 && (
+                <motion.div
+                  key="actions"
+                  className={styles.actions}
+                  initial={{ opacity: 0, x: 6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 6 }}
+                  transition={tweenFast}
+                >
+                  {actions(selectedEntries)}
+                </motion.div>
+              )}
+            </AnimatePresence>
+            {toolbar}
+            <IconButton
+              icon={LuArrowUp}
+              label={upLabel}
+              size="sm"
               onClick={onUp}
               disabled={!parent}
-              aria-label={upLabel}
-              title={upLabel}
-            >
-              <Icon as={LuArrowUp} />
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={onRefresh}
-              aria-label={refreshLabel}
-              title={refreshLabel}
-            >
-              <Icon as={LuRefreshCw} />
-            </Button>
-          </HStack>
-        </HStack>
+            />
+            <IconButton icon={LuRefreshCw} label={refreshLabel} size="sm" onClick={onRefresh} />
+          </div>
+        </div>
         <Input
-          size="xs"
+          size="sm"
+          mono
           value={pathDraft}
           onChange={(event) => setPathDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -240,124 +455,59 @@ const FilePane: React.FC<FilePaneProps> = ({
           }}
           placeholder={pathPlaceholder}
           aria-label={pathPlaceholder}
-          fontFamily="monospace"
         />
-        {toolbar && (
-          <HStack gap={1} wrap="wrap">
-            {toolbar}
-          </HStack>
-        )}
-        {actions && selectedEntries.length > 0 && (
-          <HStack gap={1} wrap="wrap">
-            {actions(selectedEntries)}
-          </HStack>
-        )}
-      </Flex>
+      </header>
 
-      <Box
-        flex={1}
-        minH={0}
-        overflowY="auto"
-        className="custom-scrollbar"
-        bg={dragOver ? 'blue.subtle' : undefined}
+      <div
+        className={styles.body}
         onDragOver={(event) => {
           if (!acceptMime || !event.dataTransfer.types.includes(acceptMime)) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'copy';
           setDragOver(true);
         }}
-        onDragLeave={() => setDragOver(false)}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDragOver(false);
+          }
+        }}
         onDrop={(event) => {
+          setDragOver(false);
           if (!acceptMime || !onDropEntries) return;
           const raw = event.dataTransfer.getData(acceptMime);
           if (!raw) return;
           event.preventDefault();
-          setDragOver(false);
           try {
-            const entries = JSON.parse(raw) as PaneEntry[];
-            if (Array.isArray(entries)) onDropEntries(entries);
+            const dropped = JSON.parse(raw) as PaneEntry[];
+            if (Array.isArray(dropped)) onDropEntries(dropped);
           } catch {
             // Ignore malformed drag payloads from other applications.
           }
         }}
       >
-        {isLoading ? (
-          <Flex align="center" justify="center" h="full" minH="120px">
-            <Spinner size="sm" />
-          </Flex>
-        ) : error ? (
-          <Text p={3} fontSize="11px" color="red.fg" role="alert">
-            {error}
-          </Text>
-        ) : entries.length === 0 ? (
-          <Text p={3} fontSize="11px" color="fg.muted">
-            {emptyLabel}
-          </Text>
-        ) : (
-          <Box
-            role="listbox"
-            aria-label={title}
-            tabIndex={0}
-            onKeyDown={handleKeyDown}
-            onClick={(event) => {
-              if (!(event.target as HTMLElement).closest('[data-pane-row]')) {
-                setSelectedPaths(new Set());
-              }
-            }}
-          >
-            {sortProps && <PaneSortHeader {...sortProps} />}
-            {entries.map((entry, index) => {
-              const selected = selectedPaths.has(entry.path);
-              return (
-                <Flex
-                  key={entry.key}
-                  data-pane-row
-                  role="option"
-                  aria-selected={selected}
-                  align="center"
-                  gap={2}
-                  px={3}
-                  py={1.5}
-                  cursor="pointer"
-                  bg={selected ? 'blue.subtle' : 'transparent'}
-                  _hover={{ bg: selected ? 'blue.subtle' : 'bg.muted' }}
-                  onClick={(event) => selectEntry(entry, index, event)}
-                  onDoubleClick={() => onOpen(entry)}
-                  draggable={Boolean(dragMime)}
-                  onDragStart={(event) => {
-                    if (!dragMime) return;
-                    const dragged = selectedPaths.has(entry.path) ? selectedEntries : [entry];
-                    event.dataTransfer.setData(dragMime, JSON.stringify(dragged));
-                    event.dataTransfer.effectAllowed = 'copy';
-                  }}
-                >
-                  <Icon
-                    as={entry.isSymlink ? LuLink : entry.isDir ? LuFolder : LuFile}
-                    boxSize="14px"
-                    color={entry.isDir ? 'blue.fg' : 'fg.muted'}
-                    flexShrink={0}
-                  />
-                  <Text fontSize="12px" color="fg" truncate flex={1}>
-                    {entry.name}
-                  </Text>
-                  {entry.permissions && (
-                    <Text fontSize="10px" color="fg.subtle" fontFamily="monospace">
-                      {entry.permissions}
-                    </Text>
-                  )}
-                  <Text fontSize="10px" color="fg.subtle" textAlign="right" minW="64px">
-                    {entry.isDir ? '?' : formatFileSize(entry.size)}
-                  </Text>
-                  <Text fontSize="10px" color="fg.subtle" minW="120px" textAlign="right">
-                    {formatModified(entry.modified)}
-                  </Text>
-                </Flex>
-              );
-            })}
-          </Box>
-        )}
-      </Box>
-    </Flex>
+        <div className={styles.scroll}>
+          {sortProps && (
+            <PaneSortHeader
+              {...sortProps}
+              permissionsLabel={showPermissions ? t('files.sort.permissions') : undefined}
+            />
+          )}
+          {renderContent()}
+        </div>
+        <AnimatePresence>
+          {dragOver && (
+            <motion.div
+              className={styles.dropZone}
+              aria-hidden
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={tweenFast}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+    </section>
   );
 };
 
