@@ -1,152 +1,243 @@
-import React from 'react';
-import { Box, Button, HStack, Text, VStack } from '@chakra-ui/react';
+import React, { useId, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import type { IconType } from 'react-icons';
+import {
+  LuChevronDown,
+  LuCopy,
+  LuDownload,
+  LuFolderDown,
+  LuFolderUp,
+  LuPause,
+  LuPlay,
+  LuRotateCw,
+  LuUpload,
+  LuX,
+} from 'react-icons/lu';
+import type { TranslationKey } from '../i18n/en';
 import { useSftpStore } from '../store/useSftpStore';
 import { useTranslation } from '../store/useLocaleStore';
+import type { SftpTransferEvent, SftpTransferKind, SftpTransferStatus } from '../types/sftp';
 import { formatFileSize } from '../utils/formatFileSize';
 import { formatEta, formatTransferSpeed } from '../utils/transferMetrics';
+import {
+  Badge,
+  IconButton,
+  cx,
+  springSnappy,
+  springSoft,
+  tweenBase,
+  tweenFast,
+  type BadgeTone,
+} from '../ui';
+import styles from './TransferQueue.module.css';
 
 interface TransferQueueProps {
   maxHeight?: string;
 }
 
-const TransferQueue: React.FC<TransferQueueProps> = ({ maxHeight = '160px' }) => {
+const KINDS: Record<SftpTransferKind, { icon: IconType; label: TranslationKey }> = {
+  upload: { icon: LuUpload, label: 'sftp.transfer.kind.upload' },
+  download: { icon: LuDownload, label: 'sftp.transfer.kind.download' },
+  copy: { icon: LuCopy, label: 'sftp.transfer.kind.copy' },
+  folder_upload: { icon: LuFolderUp, label: 'sftp.transfer.kind.folderUpload' },
+  folder_download: { icon: LuFolderDown, label: 'sftp.transfer.kind.folderDownload' },
+};
+
+const STATUSES: Record<SftpTransferStatus, { tone: BadgeTone; label: TranslationKey }> = {
+  queued: { tone: 'neutral', label: 'sftp.transfer.status.queued' },
+  running: { tone: 'info', label: 'sftp.transfer.status.running' },
+  paused: { tone: 'warning', label: 'sftp.transfer.paused' },
+  completed: { tone: 'success', label: 'sftp.transfer.status.completed' },
+  cancelled: { tone: 'neutral', label: 'sftp.transfer.status.cancelled' },
+  failed: { tone: 'danger', label: 'sftp.transfer.status.failed' },
+};
+
+const isActive = (status: SftpTransferStatus) =>
+  status === 'running' || status === 'queued' || status === 'paused';
+
+/** Known progress in percent, or null while the total size is unknown. */
+const progressOf = (entry: SftpTransferEvent): number | null => {
+  if (entry.percent !== undefined && entry.percent !== null) return Math.min(100, entry.percent);
+  if (entry.total) return Math.min(100, (entry.transferred / entry.total) * 100);
+  return null;
+};
+
+/** Share of the bar filled while the size is unknown. */
+const UNKNOWN_PROGRESS = 25;
+
+function TransferItem({ entry }: { entry: SftpTransferEvent }) {
   const { t } = useTranslation();
-  const transfers = useSftpStore((state) => state.transfers);
   const cancelTransfer = useSftpStore((state) => state.cancelTransfer);
   const pauseTransfer = useSftpStore((state) => state.pauseTransfer);
   const resumeTransfer = useSftpStore((state) => state.resumeTransfer);
   const retryTransfer = useSftpStore((state) => state.retryTransfer);
   const dismissTransfer = useSftpStore((state) => state.dismissTransfer);
 
-  if (transfers.length === 0) return null;
+  const kind = KINDS[entry.kind];
+  const status = STATUSES[entry.status];
+  const progress = progressOf(entry);
+  const running = entry.status === 'running';
+  const speed = running ? formatTransferSpeed(entry.bytesPerSec) : null;
+  const eta = running ? formatEta(entry.etaSeconds) : null;
+  const size = `${formatFileSize(entry.transferred)}${
+    entry.total ? ` / ${formatFileSize(entry.total)}` : ''
+  }`;
 
   return (
-    <VStack
-      align="stretch"
-      gap={0}
-      px={2}
-      py={1}
-      borderBottom="1px solid"
-      borderColor="border.subtle"
-      bg="bg.muted"
-      maxH={maxHeight}
-      overflowY="auto"
-      className="custom-scrollbar"
+    <motion.li
+      layout="position"
+      className={styles.item}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0, transition: springSoft }}
+      exit={{ opacity: 0, transition: tweenFast }}
     >
-      <Text fontSize="10px" color="fg.subtle" fontWeight="bold" pt={1}>
-        {t('sftp.transfersHeading', {
-          active: transfers.filter(
-            (entry) =>
-              entry.status === 'running' || entry.status === 'queued' || entry.status === 'paused',
-          ).length,
-        })}
-      </Text>
-      {transfers.map((entry) => {
-        const percent =
-          entry.percent !== undefined && entry.percent !== null
-            ? Math.min(100, entry.percent)
-            : entry.total
-              ? Math.min(100, (entry.transferred / entry.total) * 100)
-              : 25;
-        const failed = entry.status === 'failed';
-        const done = entry.status === 'completed';
-        const paused = entry.status === 'paused';
-        const active = entry.status === 'running' || entry.status === 'queued' || paused;
-        const speed = entry.status === 'running' ? formatTransferSpeed(entry.bytesPerSec) : null;
-        const eta = entry.status === 'running' ? formatEta(entry.etaSeconds) : null;
-        return (
-          <Box key={entry.transferId} py={1}>
-            <HStack justify="space-between" gap={2}>
-              <Text fontSize="10px" color={failed ? 'red.fg' : 'fg.muted'} truncate flex={1}>
-                {entry.kind.replace(/_/g, ' ')} ? {entry.label} {formatFileSize(entry.transferred)}
-                {entry.total ? ` / ${formatFileSize(entry.total)}` : ''}
-                {entry.percent !== undefined && entry.percent !== null
-                  ? ` (${entry.percent}%)`
-                  : ''}
-                {entry.resumed ? ` | ${t('sftp.transfer.resumed')}` : ''}
-                {speed ? ` | ${speed}` : ''}
-                {eta ? ` | ${t('sftp.eta', { eta })}` : ''}
-                {paused ? ` | ${t('sftp.transfer.paused')}` : ''}
-              </Text>
-              {active ? (
-                <HStack gap={1}>
-                  {entry.status === 'running' && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => void pauseTransfer(entry.transferId)}
-                    >
-                      {t('sftp.transfer.pause')}
-                    </Button>
-                  )}
-                  {paused && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      colorPalette="blue"
-                      onClick={() => void resumeTransfer(entry.transferId)}
-                    >
-                      {t('sftp.transfer.resume')}
-                    </Button>
-                  )}
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => void cancelTransfer(entry.transferId)}
-                  >
-                    {t('sftp.transfer.cancel')}
-                  </Button>
-                </HStack>
-              ) : failed ? (
-                <HStack gap={1}>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    colorPalette="blue"
-                    onClick={() => void retryTransfer(entry.transferId)}
-                  >
-                    {t('sftp.transfer.retry')}
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    colorPalette="gray"
-                    onClick={() => dismissTransfer(entry.transferId)}
-                  >
-                    {t('sftp.transfer.dismiss')}
-                  </Button>
-                  <Text fontSize="10px" color="red.fg">
-                    {entry.status}
-                  </Text>
-                </HStack>
-              ) : (
-                <Text fontSize="10px" color={done ? 'green.fg' : 'fg.muted'}>
-                  {entry.status}
-                </Text>
-              )}
-            </HStack>
-            <Box h="2px" bg="bg.emphasized" borderRadius="full" overflow="hidden" mt={1}>
-              <Box
-                h="full"
-                bg={
-                  failed
-                    ? 'red.fg'
-                    : done
-                      ? 'green.fg'
-                      : paused
-                        ? 'orange.fg'
-                        : entry.status === 'queued'
-                          ? 'gray.fg'
-                          : 'blue.fg'
-                }
-                width={`${percent}%`}
-                transition="width 120ms linear"
+      <div className={styles.itemHeader}>
+        <kind.icon className={styles.kindIcon} role="img" aria-label={t(kind.label)} />
+        <span className={styles.name} title={entry.label}>
+          {entry.label}
+        </span>
+        <Badge tone={status.tone}>{t(status.label)}</Badge>
+        <div className={styles.actions}>
+          {running && (
+            <IconButton
+              icon={LuPause}
+              label={t('sftp.transfer.pause')}
+              size="xs"
+              onClick={() => void pauseTransfer(entry.transferId)}
+            />
+          )}
+          {entry.status === 'paused' && (
+            <IconButton
+              icon={LuPlay}
+              label={t('sftp.transfer.resume')}
+              size="xs"
+              onClick={() => void resumeTransfer(entry.transferId)}
+            />
+          )}
+          {isActive(entry.status) && (
+            <IconButton
+              icon={LuX}
+              label={t('sftp.transfer.cancel')}
+              size="xs"
+              onClick={() => void cancelTransfer(entry.transferId)}
+            />
+          )}
+          {entry.status === 'failed' && (
+            <>
+              <IconButton
+                icon={LuRotateCw}
+                label={t('sftp.transfer.retry')}
+                size="xs"
+                onClick={() => void retryTransfer(entry.transferId)}
               />
-            </Box>
-          </Box>
-        );
-      })}
-    </VStack>
+              <IconButton
+                icon={LuX}
+                label={t('sftp.transfer.dismiss')}
+                size="xs"
+                onClick={() => dismissTransfer(entry.transferId)}
+              />
+            </>
+          )}
+        </div>
+      </div>
+      <div
+        className={styles.track}
+        role="progressbar"
+        aria-label={entry.label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress === null ? undefined : Math.round(progress)}
+      >
+        <motion.div
+          className={cx(styles.fill, styles[entry.status])}
+          initial={false}
+          animate={{ scaleX: (progress ?? UNKNOWN_PROGRESS) / 100 }}
+          transition={springSoft}
+        />
+      </div>
+      <div className={styles.meta}>
+        <span>
+          {size}
+          {entry.percent !== undefined && entry.percent !== null ? ` (${entry.percent}%)` : ''}
+        </span>
+        {entry.resumed && <span>{t('sftp.transfer.resumed')}</span>}
+        {entry.status === 'failed' && entry.message && (
+          <span className={styles.error} title={entry.message}>
+            {entry.message}
+          </span>
+        )}
+        {(speed || eta) && (
+          <span className={styles.rate}>
+            {speed && <span>{speed}</span>}
+            {eta && <span>{t('sftp.eta', { eta })}</span>}
+          </span>
+        )}
+      </div>
+    </motion.li>
+  );
+}
+
+/** Collapsible list of SFTP transfers with live progress and controls. */
+const TransferQueue: React.FC<TransferQueueProps> = ({ maxHeight = '160px' }) => {
+  const { t } = useTranslation();
+  const transfers = useSftpStore((state) => state.transfers);
+  const [expanded, setExpanded] = useState(true);
+  const listId = useId();
+  const heading = t('sftp.transfersHeading', {
+    active: transfers.filter((entry) => isActive(entry.status)).length,
+  });
+
+  return (
+    <AnimatePresence initial={false}>
+      {transfers.length > 0 && (
+        <motion.section
+          key="transfers"
+          className={styles.panel}
+          aria-label={heading}
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={tweenBase}
+        >
+          <button
+            type="button"
+            className={styles.header}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            <motion.span
+              className={styles.chevron}
+              animate={{ rotate: expanded ? 0 : -90 }}
+              transition={springSnappy}
+            >
+              <LuChevronDown aria-hidden />
+            </motion.span>
+            <span className={styles.heading}>{heading}</span>
+          </button>
+          <AnimatePresence initial={false}>
+            {expanded && (
+              <motion.div
+                key="list"
+                className={styles.reveal}
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={tweenBase}
+              >
+                <ul id={listId} className={styles.list} style={{ maxHeight }}>
+                  <AnimatePresence initial={false}>
+                    {transfers.map((entry) => (
+                      <TransferItem key={entry.transferId} entry={entry} />
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.section>
+      )}
+    </AnimatePresence>
   );
 };
 
