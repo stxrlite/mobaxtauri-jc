@@ -1,16 +1,8 @@
-import React from 'react';
-import { Text, Button, VStack, HStack } from '@chakra-ui/react';
-import {
-  DialogRoot,
-  DialogContent,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
-  DialogTitle,
-  DialogCloseTrigger,
-} from './ui/dialog';
+import React, { useState } from 'react';
 import type { SftpConflictPolicy } from '../types/sftp';
 import { useTranslation } from '../store/useLocaleStore';
+import { Button, Dialog, Text } from '../ui';
+import styles from './SftpConflictModal.module.css';
 
 interface SftpConflictModalProps {
   isOpen: boolean;
@@ -19,6 +11,7 @@ interface SftpConflictModalProps {
   onClose: () => void;
 }
 
+/** Asks how to handle a transfer whose destination already exists. */
 const SftpConflictModal: React.FC<SftpConflictModalProps> = ({
   isOpen,
   destName,
@@ -26,43 +19,38 @@ const SftpConflictModal: React.FC<SftpConflictModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
+
+  // Keep the last name while the dialog animates out after the prompt clears.
+  const [shownName, setShownName] = useState(destName);
+  if (isOpen && destName !== shownName) setShownName(destName);
+
   return (
-    <DialogRoot
+    <Dialog
       open={isOpen}
-      onOpenChange={(e) => !e.open && onClose()}
+      onClose={onClose}
       size="sm"
-      placement="center"
+      title={t('sftp.conflict.title')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onResolve('skip')}>
+            {t('sftp.conflict.skip')}
+          </Button>
+          <Button variant="danger" onClick={() => onResolve('overwrite')}>
+            {t('sftp.conflict.overwrite')}
+          </Button>
+          <Button variant="primary" data-autofocus onClick={() => onResolve('rename')}>
+            {t('sftp.conflict.rename')}
+          </Button>
+        </>
+      }
     >
-      <DialogContent bg="bg.panel" borderColor="border.subtle">
-        <DialogHeader>
-          <DialogTitle color="fg.default">{t('sftp.conflict.title')}</DialogTitle>
-        </DialogHeader>
-        <DialogBody pb={2}>
-          <VStack align="flex-start" gap={2}>
-            <Text fontSize="13px" color="fg.default">
-              {t('sftp.conflict.body', { name: destName })}
-            </Text>
-            <Text fontSize="12px" color="fg.muted">
-              {t('sftp.conflict.helper')}
-            </Text>
-          </VStack>
-        </DialogBody>
-        <DialogFooter>
-          <HStack gap={2}>
-            <Button size="sm" variant="ghost" onClick={() => onResolve('skip')}>
-              {t('sftp.conflict.skip')}
-            </Button>
-            <Button size="sm" colorPalette="blue" onClick={() => onResolve('rename')}>
-              {t('sftp.conflict.rename')}
-            </Button>
-            <Button size="sm" colorPalette="red" onClick={() => onResolve('overwrite')}>
-              {t('sftp.conflict.overwrite')}
-            </Button>
-          </HStack>
-        </DialogFooter>
-        <DialogCloseTrigger />
-      </DialogContent>
-    </DialogRoot>
+      <Text as="p" className={styles.body}>
+        {t('sftp.conflict.body', { name: shownName })}
+      </Text>
+      <Text as="p" size="sm" tone="muted" className={styles.helper}>
+        {t('sftp.conflict.helper')}
+      </Text>
+    </Dialog>
   );
 };
 

@@ -1,0 +1,9 @@
+.body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.helper {
+  margin: 0;
+  line-height: var(--leading-normal);
+}

@@ -13,10 +13,9 @@ vi.mock('../store/useSessionStore', () => ({
   useSessionStore: vi.fn(),
 }));
 
-// These dialogs still render Chakra markup (which needs its provider) even
+// This dialog still renders Chakra markup (which needs its provider) even
 // while closed; the tests here cover the sidebar itself.
 vi.mock('./SftpEditorModal', () => ({ default: () => null }));
-vi.mock('./SftpConflictModal', () => ({ default: () => null }));
 
 const mockedUseSessionStore = useSessionStore as unknown as Mock;
 const mockedUseSftpStore = useSftpStore as unknown as Mock;
