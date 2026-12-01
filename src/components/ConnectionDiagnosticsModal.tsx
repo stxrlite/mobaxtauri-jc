@@ -198,9 +198,14 @@ function DiagnosticsGrid({ report }: { report: ConnectionDiagnostics }) {
     <motion.div variants={staggerVariants(0.05)} {...staggerOnMount}>
       <BentoGrid gap={3}>
         <BentoCard colSpan={6} icon={LuServer} title={t('diagnostics.connection')}>
-          <Text size="lg" weight="semibold" mono className={styles.value}>
-            {report.user}@{report.host}:{report.port}
-          </Text>
+          <div className={styles.fact}>
+            <Text size="xs" tone="subtle">
+              {t('diagnostics.target')}
+            </Text>
+            <Text size="lg" weight="semibold" mono className={styles.value}>
+              {report.user}@{report.host}:{report.port}
+            </Text>
+          </div>
           <Row gap={2}>
             <StatusDot status="connected" />
             <Text size="sm" tone="muted">
