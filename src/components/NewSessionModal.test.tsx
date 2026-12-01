@@ -60,7 +60,7 @@ describe('NewSessionModal', () => {
     );
   });
 
-  it('saves the terminal-only setting for servers with Duo on every channel', async () => {
+  it('saves the Duo-on-every-channel setting', async () => {
     const onClose = vi.fn();
     render(<NewSessionModal isOpen onClose={onClose} />);
     fireEvent.change(screen.getByLabelText(/Remote host/), {
@@ -69,7 +69,7 @@ describe('NewSessionModal', () => {
     fireEvent.change(screen.getByLabelText(/Username/), { target: { value: 'admin' } });
     fireEvent.click(screen.getByRole('radio', { name: 'SSH agent' }));
 
-    const toggle = screen.getByRole('switch', { name: /Use only the terminal channel/ });
+    const toggle = screen.getByRole('switch', { name: /Duo on every channel/ });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(toggle);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));

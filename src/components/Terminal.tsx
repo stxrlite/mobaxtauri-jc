@@ -30,6 +30,7 @@ import { useTranslation } from '../store/useLocaleStore';
 import { resolveTerminalTheme, toXtermTheme } from '../utils/terminalAppearance';
 import { attachCursorTrail, type CursorTrail } from '../utils/cursorTrail';
 import { createInputCoalescer } from '../utils/inputCoalescer';
+import { resetDuoSftpNotice } from '../utils/duoSftpNotice';
 import { loadReconnectSettings, reconnectDelayMs } from '../utils/reconnectPolicy';
 import type { WorkspacePaneLayout } from '../utils/workspacePanes';
 import { consumeDetached, consumePendingAttach } from '../utils/detachedSessions';
@@ -989,16 +990,21 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
           setAuthWaiting(null);
           setAuthPrompt(event.payload);
         }),
-        // The server runs Duo inside every session: remember to keep this
-        // saved session to its shell, so later logins ask for Duo once.
+        // The server runs Duo inside every session: mark the session so SFTP
+        // waits for first use, and remember it on the saved session so later
+        // logins ask for Duo once.
         listen<string>(SSH_SINGLE_CHANNEL_EVENT, (event) => {
           if (event.payload !== sessionId) return;
+          resetDuoSftpNotice(sessionId);
+          const store = useSessionStore.getState();
           const current = getSession();
-          const savedId = current?.configId ?? current?.id;
-          if (!savedId || current?.ephemeral) return;
-          const saved = useSessionStore.getState().sessions.find((entry) => entry.id === savedId);
-          if (saved?.singleChannel) return;
-          useSessionStore.getState().updateSession(savedId, { singleChannel: true });
+          if (!current) return;
+          const savedId = current.ephemeral ? null : (current.configId ?? current.id);
+          const saved = savedId ? store.sessions.find((entry) => entry.id === savedId) : undefined;
+          const alreadyKnown = saved ? saved.singleChannel : current.singleChannel;
+          if (!current.singleChannel) store.updateSession(sessionId, { singleChannel: true });
+          if (saved && !saved.singleChannel) store.updateSession(saved.id, { singleChannel: true });
+          if (alreadyKnown) return;
           toaster.create({
             title: t('terminal.singleChannelTitle'),
             description: t('terminal.singleChannelDetail'),

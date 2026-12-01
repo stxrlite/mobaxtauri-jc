@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { joinLocalPath } from '../utils/localPath';
+import { withDuoSftpNotice } from '../utils/duoSftpNotice';
 import {
   loadFailedTransfers,
   saveFailedTransfers,
@@ -478,10 +479,9 @@ export const useSftpStore = create<SftpState>((set, get) => {
       set({ isLoading: true, error: null });
       try {
         const files =
-          (await invoke<SftpFile[]>('sftp_list_dir', {
-            sessionId,
-            path: targetPath,
-          })) || [];
+          (await withDuoSftpNotice(sessionId, () =>
+            invoke<SftpFile[]>('sftp_list_dir', { sessionId, path: targetPath }),
+          )) || [];
 
         // Sort: Directories first, then alphabetically
         const sortedFiles = files.sort((a, b) => {

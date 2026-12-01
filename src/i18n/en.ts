@@ -123,6 +123,10 @@ export const en = {
   'sftp.transferFailedDetail': 'An error occurred during file transfer.',
   'sftp.deleteTitle': 'Delete confirmation',
   'sftp.deleteConfirm': 'Are you sure you want to delete {name}?',
+  'sftp.duo.waiting': 'Approve Duo to open files',
+  'sftp.duo.waitingDetail':
+    'This server asks for Duo on each new connection channel. Approve the request on your device.',
+  'sftp.duo.ready': 'Files are ready',
   'sftp.newFile': 'New file',
   'sftp.newFolder': 'New folder',
   'sftp.fileName': 'File name',
@@ -207,7 +211,7 @@ export const en = {
   'terminal.networkRestored': 'Network restored. Reconnecting…',
   'terminal.singleChannelTitle': "Duo runs inside this server's sessions",
   'terminal.singleChannelDetail':
-    'This session now uses only its terminal, so Duo asks once per login. SFTP, health metrics, and OS detection are off for it; change this in the session settings.',
+    'SFTP will ask for Duo once when you first open files, instead of at every login. Health metrics and OS detection stay off for this server; change this in the session settings.',
   'terminal.session': 'Session',
   'terminal.localTerminal': 'Local Terminal',
   'terminal.cancelled': 'Cancelled.',
@@ -659,9 +663,9 @@ export const en = {
   'session.logOutput': 'Log session output to a plain-text file',
   'session.logOutputHelper':
     'Records everything the session prints, including anything you type, to the app data logs folder. Sensitive data can end up in the log.',
-  'session.singleChannel': 'Use only the terminal channel',
+  'session.singleChannel': 'Duo on every channel (login_duo)',
   'session.singleChannelHelper':
-    'For servers that ask for Duo on every connection channel (login_duo). Skips SFTP, health metrics, and OS detection so you approve Duo once. Turned on automatically when a Duo login is detected.',
+    'For servers that ask for Duo on every connection channel. SFTP opens when you first use it, so Duo asks then instead of at every login; health metrics and OS detection stay off. Turned on automatically when a Duo login is detected.',
 
   'sftp.eta': 'ETA {eta}',
   'sftp.downloadSelected': 'Download {count} items',

@@ -120,6 +120,10 @@ export const id: Record<TranslationKey, string> = {
   'sftp.transferFailedDetail': 'Terjadi kesalahan saat transfer berkas.',
   'sftp.deleteTitle': 'Konfirmasi hapus',
   'sftp.deleteConfirm': 'Yakin ingin menghapus {name}?',
+  'sftp.duo.waiting': 'Setujui Duo untuk membuka file',
+  'sftp.duo.waitingDetail':
+    'Server ini meminta Duo di setiap kanal koneksi baru. Setujui permintaan di perangkat Anda.',
+  'sftp.duo.ready': 'File siap',
   'sftp.newFile': 'Berkas baru',
   'sftp.newFolder': 'Folder baru',
   'sftp.fileName': 'Nama berkas',
@@ -205,7 +209,7 @@ export const id: Record<TranslationKey, string> = {
   'terminal.networkRestored': 'Jaringan pulih. Menghubungkan ulang…',
   'terminal.singleChannelTitle': 'Duo berjalan di dalam sesi server ini',
   'terminal.singleChannelDetail':
-    'Sesi ini kini hanya memakai terminalnya, jadi Duo cukup meminta sekali per login. SFTP, metrik kesehatan, dan deteksi OS dimatikan untuk sesi ini; ubah di pengaturan sesi.',
+    'SFTP akan meminta Duo sekali saat Anda pertama membuka file, bukan di setiap login. Metrik kesehatan dan deteksi OS tetap mati untuk server ini; ubah di pengaturan sesi.',
   'terminal.session': 'Sesi',
   'terminal.localTerminal': 'Terminal Lokal',
   'terminal.cancelled': 'Dibatalkan.',
@@ -656,9 +660,9 @@ export const id: Record<TranslationKey, string> = {
   'session.logOutput': 'Catat output sesi ke file teks biasa',
   'session.logOutputHelper':
     'Merekam semua yang dicetak sesi, termasuk yang Anda ketik, ke folder log data aplikasi. Data sensitif bisa masuk ke log.',
-  'session.singleChannel': 'Gunakan hanya kanal terminal',
+  'session.singleChannel': 'Duo di setiap kanal (login_duo)',
   'session.singleChannelHelper':
-    'Untuk server yang meminta Duo di setiap kanal koneksi (login_duo). Melewati SFTP, metrik kesehatan, dan deteksi OS agar Anda cukup menyetujui Duo sekali. Aktif otomatis saat login Duo terdeteksi.',
+    'Untuk server yang meminta Duo di setiap kanal koneksi. SFTP dibuka saat pertama kali Anda memakainya, jadi Duo meminta saat itu, bukan di setiap login; metrik kesehatan dan deteksi OS tetap mati. Aktif otomatis saat login Duo terdeteksi.',
 
   'sftp.eta': 'Sisa {eta}',
   'sftp.downloadSelected': 'Unduh {count} item',
