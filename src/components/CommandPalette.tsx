@@ -1,12 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   LuArrowDown,
@@ -23,8 +15,16 @@ import {
 import type { IconType } from 'react-icons';
 import type { Session, Snippet } from '../store/useSessionStore';
 import { useTranslation } from '../store/useLocaleStore';
-import { EmptyState, Kbd, Portal, cx, fadeVariants, popVariants, springSnappy } from '../ui';
-import { useFocusTrap } from '../ui/focus';
+import {
+  EmptyState,
+  Kbd,
+  Portal,
+  cx,
+  fadeVariants,
+  popVariants,
+  springSnappy,
+  useFocusTrap,
+} from '../ui';
 import styles from './CommandPalette.module.css';
 
 interface CommandPaletteProps {
@@ -95,15 +95,7 @@ const CommandPalette = ({
   const listId = useId();
   const highlightId = useId();
 
-  // The focus trap re-runs when its Escape handler changes identity, and the
-  // parent passes a fresh `onClose` on every render; a stable wrapper keeps
-  // focus in the search field while the app re-renders underneath.
-  const onCloseRef = useRef(onClose);
-  useLayoutEffect(() => {
-    onCloseRef.current = onClose;
-  });
-  const close = useCallback(() => onCloseRef.current(), []);
-  useFocusTrap(panelRef, isOpen, close, inputRef);
+  useFocusTrap(panelRef, isOpen, onClose, inputRef);
 
   const items = useMemo<PaletteItem[]>(
     () => [

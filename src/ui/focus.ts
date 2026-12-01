@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 const FOCUSABLE = [
   'a[href]',
@@ -23,7 +23,8 @@ export const isTopLayer = (layer: symbol) => layerStack[layerStack.length - 1] =
 /**
  * Traps Tab focus inside `containerRef` while active, focuses the initial
  * element, restores focus to the opener on close, and calls `onEscape` when
- * this is the topmost layer.
+ * this is the topmost layer. `onEscape` may change identity on every render
+ * (inline arrows); only `active` re-arms the trap, so focus never bounces.
  */
 export const useFocusTrap = (
   containerRef: RefObject<HTMLElement | null>,
@@ -31,6 +32,11 @@ export const useFocusTrap = (
   onEscape?: () => void,
   initialFocusRef?: RefObject<HTMLElement | null>,
 ) => {
+  const onEscapeRef = useRef(onEscape);
+  useLayoutEffect(() => {
+    onEscapeRef.current = onEscape;
+  });
+
   useEffect(() => {
     if (!active) return;
     const layer = Symbol('layer');
@@ -50,9 +56,10 @@ export const useFocusTrap = (
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTopLayer(layer)) return;
-      if (event.key === 'Escape' && onEscape) {
+      const escape = onEscapeRef.current;
+      if (event.key === 'Escape' && escape) {
         event.stopPropagation();
-        onEscape();
+        escape();
         return;
       }
       if (event.key !== 'Tab') return;
@@ -82,5 +89,5 @@ export const useFocusTrap = (
       if (index >= 0) layerStack.splice(index, 1);
       if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     };
-  }, [active, containerRef, onEscape, initialFocusRef]);
+  }, [active, containerRef, initialFocusRef]);
 };

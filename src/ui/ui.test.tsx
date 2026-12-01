@@ -106,6 +106,26 @@ describe('Dialog', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
   });
 
+  it('keeps focus inside when the parent passes a new onClose each render', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { rerender } = render(
+      <Dialog open onClose={() => undefined} title="Rename">
+        <input aria-label="Name" data-autofocus />
+      </Dialog>,
+    );
+    const input = screen.getByLabelText('Name');
+    await waitFor(() => expect(input).toHaveFocus());
+    rerender(
+      <Dialog open onClose={() => undefined} title="Rename">
+        <input aria-label="Name" data-autofocus />
+      </Dialog>,
+    );
+    expect(input).toHaveFocus();
+    opener.remove();
+  });
+
   it('renders nothing when closed', () => {
     render(<Dialog open={false} onClose={vi.fn()} title="Hidden" />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

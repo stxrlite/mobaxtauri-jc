@@ -14,6 +14,7 @@ export {
   type StatusDotState,
 } from './Display';
 export { Field } from './Field';
+export { useFocusTrap } from './focus';
 export type { Placement } from './floating';
 export { Input, Textarea, type InputProps } from './Input';
 export { Logo } from './Logo';
