@@ -1,0 +1,24 @@
+.bar {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 1fr minmax(240px, 420px) 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--titlebar-height);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: var(--border);
+  background: var(--color-bg-surface);
+}
+
+.brand {
+  min-width: 0;
+  user-select: none;
+}
+
+.quickConnect {
+  width: 100%;
+}
+
+.actions {
+  min-width: 0;
+}

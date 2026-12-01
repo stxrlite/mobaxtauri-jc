@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
-import { Flex, Box } from '@chakra-ui/react';
+import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
+import { motion } from 'motion/react';
 import {
   LuPlus,
   LuPencil,
   LuX,
   LuFolderPlus,
-  LuFolderTree,
   LuCode,
   LuTag,
   LuCopy,
@@ -15,9 +14,7 @@ import {
   LuMousePointer2,
   LuTerminal,
   LuMonitor,
-  LuLayoutDashboard,
   LuStethoscope,
-  LuSettings,
 } from 'react-icons/lu';
 import TerminalContainer from './components/Terminal';
 import Dashboard from './components/Dashboard';
@@ -34,7 +31,9 @@ import CommandPalette from './components/CommandPalette';
 import { useExportImport } from './hooks/useExportImport';
 import { useIdleLock } from './hooks/useIdleLock';
 import { useSftpTransferEvents } from './hooks/useSftpTransferEvents';
-import { ContextMenu, ContextMenuItem, ContextMenuSeparator } from './components/ContextMenu';
+import { NavRail, type MainView } from './components/NavRail';
+import { ContextMenu, MenuItem, MenuSeparator, springSoft, toaster } from './ui';
+import styles from './App.module.css';
 import { findOpenInstanceId, Session, useSessionStore } from './store/useSessionStore';
 import { useTerminalAppearanceStore } from './store/useTerminalAppearanceStore';
 import {
@@ -68,6 +67,24 @@ import {
 type SidebarMenuType = 'folder' | 'session' | 'empty' | 'snippet' | 'input' | 'import';
 
 const createQuickSessionId = () => `quick-${Date.now()}`;
+
+/**
+ * Keeps a main view mounted (terminals must survive view switches) and fades
+ * it in each time it becomes visible.
+ */
+function ViewPane({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <motion.div
+      className={styles.view}
+      style={{ display: active ? 'flex' : 'none' }}
+      initial={false}
+      animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+      transition={springSoft}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 interface PromptConfig {
   title: string;
@@ -103,7 +120,7 @@ function App() {
   const [sidebarTab, setSidebarTab] = useState<'sessions' | 'sftp' | 'snippets' | 'tunnels'>(
     'sessions',
   );
-  const [mainView, setMainView] = useState<'dashboard' | 'terminals' | 'files'>('dashboard');
+  const [mainView, setMainView] = useState<MainView>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [diagnosticsSession, setDiagnosticsSession] = useState<{
@@ -200,7 +217,7 @@ function App() {
 
       const match = str.match(/^([^@]+)@([^:]+)(?::(\d+))?$/);
       if (!match) {
-        alert(t('app.invalidQuickConnect'));
+        toaster.create({ title: t('app.invalidQuickConnect'), type: 'error' });
         return;
       }
 
@@ -267,6 +284,8 @@ function App() {
   };
 
   // ── Context Menu Handlers ──────────────────────────────────
+  const closeSidebarMenu = useCallback(() => setSidebarMenu(null), []);
+
   const handleInputContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     setSidebarMenu({ x: e.clientX, y: e.clientY, type: 'input' });
@@ -384,12 +403,6 @@ function App() {
       unlisten?.();
     };
   }, [t]);
-
-  useEffect(() => {
-    const handleGlobalClick = () => setSidebarMenu(null);
-    window.addEventListener('click', handleGlobalClick);
-    return () => window.removeEventListener('click', handleGlobalClick);
-  }, []);
 
   useEffect(() => {
     const updateShortcuts = (event: Event) =>
@@ -562,109 +575,44 @@ function App() {
   };
 
   return (
-    <Flex h="100vh" direction="column" bg="bg.panel" color="fg" overflow="hidden">
+    <div className={styles.app}>
       <TitleBar
         quickConnectRef={quickConnectRef}
         quickConnectStr={quickConnectStr}
         setQuickConnectStr={setQuickConnectStr}
         onQuickConnect={handleQuickConnect}
         onContextMenu={handleInputContextMenu}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
-      <Flex flex={1} overflow="hidden">
-        {/* Navigation Rail */}
-        <Flex
-          direction="column"
-          w="60px"
-          bg="bg.surface"
-          borderRight="1px solid"
-          borderColor="border.subtle"
-          py={4}
-          align="center"
-          gap={4}
-        >
-          <Flex
-            p={3}
-            borderRadius="xl"
-            cursor="pointer"
-            color={mainView === 'dashboard' ? 'brand.500' : 'fg.muted'}
-            bg={mainView === 'dashboard' ? 'brand.subtle' : 'transparent'}
-            _hover={{
-              bg: mainView === 'dashboard' ? 'brand.subtle' : 'bg.muted',
-              color: mainView === 'dashboard' ? 'brand.500' : 'fg',
-            }}
-            onClick={() => setMainView('dashboard')}
-            title={t('app.viewDashboard')}
-          >
-            <LuLayoutDashboard size={22} />
-          </Flex>
-          <Flex
-            p={3}
-            borderRadius="xl"
-            cursor="pointer"
-            color={mainView === 'terminals' ? 'brand.500' : 'fg.muted'}
-            bg={mainView === 'terminals' ? 'brand.subtle' : 'transparent'}
-            _hover={{
-              bg: mainView === 'terminals' ? 'brand.subtle' : 'bg.muted',
-              color: mainView === 'terminals' ? 'brand.500' : 'fg',
-            }}
-            onClick={() => setMainView('terminals')}
-            title={t('app.viewTerminals')}
-          >
-            <LuTerminal size={22} />
-          </Flex>
-          <Flex
-            p={3}
-            borderRadius="xl"
-            cursor="pointer"
-            color={mainView === 'files' ? 'brand.500' : 'fg.muted'}
-            bg={mainView === 'files' ? 'brand.subtle' : 'transparent'}
-            _hover={{
-              bg: mainView === 'files' ? 'brand.subtle' : 'bg.muted',
-              color: mainView === 'files' ? 'brand.500' : 'fg',
-            }}
-            onClick={() => setMainView('files')}
-            title={t('files.title')}
-          >
-            <LuFolderTree size={22} />
-          </Flex>
-          <Flex flex={1} />
-          <Flex
-            p={3}
-            borderRadius="xl"
-            cursor="pointer"
-            color="fg.muted"
-            _hover={{ bg: 'bg.muted', color: 'fg' }}
-            title={t('app.viewSettings')}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <LuSettings size={22} />
-          </Flex>
-        </Flex>
+      <div className={styles.body}>
+        <NavRail
+          view={mainView}
+          onChange={setMainView}
+          onOpenSettings={() => setSettingsOpen(true)}
+          terminalCount={openTabs.length}
+        />
 
-        <Box
-          display={mainView === 'dashboard' ? 'block' : 'none'}
-          flex={1}
-          minH={0}
-          overflowY="auto"
-        >
-          <Dashboard
-            onQuickConnect={(str) => {
-              setQuickConnectStr(str);
-              void handleQuickConnect(
-                { key: 'Enter' } as React.KeyboardEvent<HTMLInputElement>,
-                str,
-              );
-            }}
-            onConnectSession={handleConnectSession}
-          />
-        </Box>
+        <ViewPane active={mainView === 'dashboard'}>
+          <div className={styles.scroll}>
+            <Dashboard
+              onQuickConnect={(str) => {
+                setQuickConnectStr(str);
+                void handleQuickConnect(
+                  { key: 'Enter' } as React.KeyboardEvent<HTMLInputElement>,
+                  str,
+                );
+              }}
+              onConnectSession={handleConnectSession}
+            />
+          </div>
+        </ViewPane>
 
-        <Box display={mainView === 'files' ? 'flex' : 'none'} flex={1} minH={0}>
+        <ViewPane active={mainView === 'files'}>
           <SftpWorkspace />
-        </Box>
+        </ViewPane>
 
-        <Flex flex={1} overflow="hidden" display={mainView === 'terminals' ? 'flex' : 'none'}>
+        <ViewPane active={mainView === 'terminals'}>
           <Sidebar
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -691,7 +639,7 @@ function App() {
             onContextMenu={onSidebarContextMenu}
           />
 
-          <Flex flex={1} direction="column" overflow="hidden">
+          <div className={styles.workspace}>
             <TabBar
               onNewSession={handleNewSession}
               paneCount={paneSessionIds.length}
@@ -721,9 +669,9 @@ function App() {
               onPaneSessionChange={setPaneSessionIds}
             />
             <HealthBar />
-          </Flex>
-        </Flex>
-      </Flex>
+          </div>
+        </ViewPane>
+      </div>
 
       <NewSessionModal
         isOpen={isModalOpen}
@@ -773,29 +721,29 @@ function App() {
       />
 
       {sidebarMenu && (
-        <ContextMenu x={sidebarMenu.x} y={sidebarMenu.y} onClose={() => setSidebarMenu(null)}>
+        <ContextMenu x={sidebarMenu.x} y={sidebarMenu.y} onClose={closeSidebarMenu}>
           {sidebarMenu.type === 'empty' && (
             <>
-              <ContextMenuItem
+              <MenuItem
                 icon={LuPlus}
                 label={t('sidebar.newSession')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleNewSession();
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuFolderPlus}
                 label={t('sidebar.newFolder')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleAddFolder();
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuCode}
                 label={t('sidebar.newSnippet')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleAddSnippet();
                 }}
@@ -804,10 +752,10 @@ function App() {
           )}
           {sidebarMenu.type === 'folder' && (
             <>
-              <ContextMenuItem
+              <MenuItem
                 icon={LuPencil}
                 label={t('app.renameFolderTitle')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   const old = sidebarMenu.name;
                   setSidebarMenu(null);
@@ -818,21 +766,21 @@ function App() {
                   });
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuX}
                 label={t('common.delete')}
-                color="red.fg"
-                onClick={async () => {
+                tone="danger"
+                onSelect={async () => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   if (await ask(t('common.delete'))) deleteFolder(id);
                 }}
               />
-              <ContextMenuSeparator />
-              <ContextMenuItem
+              <MenuSeparator />
+              <MenuItem
                 icon={LuDownload}
                 label={t('app.exportFolder')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   const name = sidebarMenu.name ?? 'folder';
                   setSidebarMenu(null);
@@ -843,10 +791,10 @@ function App() {
           )}
           {sidebarMenu.type === 'session' && (
             <>
-              <ContextMenuItem
+              <MenuItem
                 icon={LuPencil}
                 label={t('app.editSession')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   setEditingSession(sessions.find((s) => s.id === id));
@@ -854,20 +802,20 @@ function App() {
                   setModalOpen(true);
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuTerminal}
                 label={t('session.openNewConnection')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   openNewInstance(id);
                   setMainView('terminals');
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuStethoscope}
                 label={t('diagnostics.open')}
-                onClick={() => {
+                onSelect={() => {
                   const configId = sidebarMenu.id!;
                   const name = sidebarMenu.name ?? configId;
                   const current = useSessionStore.getState();
@@ -877,10 +825,10 @@ function App() {
                   setDiagnosticsSession({ id: openId, name });
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuCopy}
                 label={t('app.duplicateSession')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   setEditingSession(undefined);
@@ -888,62 +836,62 @@ function App() {
                   setModalOpen(true);
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuTag}
                 label={t('app.tagProd')}
-                color="red.400"
-                onClick={() => {
+                tone="danger"
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   updateSession(id, { tag: 'prod' });
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuTag}
                 label={t('app.tagStaging')}
-                color="orange.400"
-                onClick={() => {
+                tone="warning"
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   updateSession(id, { tag: 'staging' });
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuTag}
                 label={t('app.tagDev')}
-                color="green.400"
-                onClick={() => {
+                tone="success"
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   updateSession(id, { tag: 'dev' });
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuTag}
                 label={t('app.tagNone')}
-                color="fg.muted"
-                onClick={() => {
+                tone="muted"
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   updateSession(id, { tag: undefined });
                 }}
               />
-              <ContextMenuSeparator />
-              <ContextMenuItem
+              <MenuSeparator />
+              <MenuItem
                 icon={LuDownload}
                 label={t('app.exportSession')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   const name = sidebarMenu.name ?? 'session';
                   setSidebarMenu(null);
                   void handleExportSession(id, name);
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuX}
                 label={t('app.deleteSession')}
-                color="red.fg"
-                onClick={async () => {
+                tone="danger"
+                onSelect={async () => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   if (await ask(t('common.delete'))) deleteSession(id);
@@ -953,10 +901,10 @@ function App() {
           )}
           {sidebarMenu.type === 'snippet' && (
             <>
-              <ContextMenuItem
+              <MenuItem
                 icon={LuPencil}
                 label={t('app.editSnippet')}
-                onClick={() => {
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   const oldN = sidebarMenu.name;
                   const oldC = sidebarMenu.command;
@@ -971,11 +919,11 @@ function App() {
                   });
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuX}
                 label={t('app.deleteSnippet')}
-                color="red.fg"
-                onClick={() => {
+                tone="danger"
+                onSelect={() => {
                   const id = sidebarMenu.id!;
                   setSidebarMenu(null);
                   deleteSnippet(id);
@@ -985,35 +933,35 @@ function App() {
           )}
           {sidebarMenu.type === 'input' && (
             <>
-              <ContextMenuItem
+              <MenuItem
                 icon={LuScissors}
                 label={t('app.cut')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleCut();
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuCopy}
                 label={t('app.copy')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleCopy();
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuClipboard}
                 label={t('app.paste')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handlePaste();
                 }}
               />
-              <ContextMenuSeparator />
-              <ContextMenuItem
+              <MenuSeparator />
+              <MenuItem
                 icon={LuMousePointer2}
                 label={t('app.selectAll')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleSelectAll();
                 }}
@@ -1022,26 +970,26 @@ function App() {
           )}
           {sidebarMenu.type === 'import' && (
             <>
-              <ContextMenuItem
+              <MenuItem
                 icon={LuCode}
                 label={t('app.importBackup')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleImportJSON();
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuTerminal}
                 label={t('app.importSshConfig')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleImportSSHConfig();
                 }}
               />
-              <ContextMenuItem
+              <MenuItem
                 icon={LuMonitor}
                 label={t('app.importMobaXterm')}
-                onClick={() => {
+                onSelect={() => {
                   setSidebarMenu(null);
                   handleImportMobaXterm();
                 }}
@@ -1050,12 +998,7 @@ function App() {
           )}
         </ContextMenu>
       )}
-
-      <style>{`
-        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--chakra-colors-border-subtle); border-radius: 10px; }
-      `}</style>
-    </Flex>
+    </div>
   );
 }
 
