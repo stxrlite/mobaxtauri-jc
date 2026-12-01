@@ -7,6 +7,7 @@ pub mod known_hosts;
 #[cfg(any(target_os = "linux", test))]
 mod linux_graphics;
 pub mod local_fs;
+mod logging;
 mod persistence;
 pub mod port_forward;
 pub mod quick_connect;
@@ -1594,6 +1595,8 @@ fn quit_app(app_handle: AppHandle) {
 }
 
 pub fn run() {
+    logging::log_panics();
+
     #[cfg(target_os = "linux")]
     linux_graphics::apply();
 
@@ -1613,7 +1616,7 @@ pub fn run() {
         .manage(TransferManager::default())
         .manage(ForwardManager::default())
         .plugin(tauri_plugin_store::Builder::new().build())
-        .plugin(tauri_plugin_log::Builder::new().build())
+        .plugin(logging::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
