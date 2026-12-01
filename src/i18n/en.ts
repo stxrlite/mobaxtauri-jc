@@ -553,6 +553,7 @@ export const en = {
   'sshKeys.copyPublic': 'Copy public key for {name}',
   'sshKeys.deploy': 'Deploy {name}',
   'sshKeys.export': 'Export {name}',
+  'sshKeys.removeKey': 'Remove {name}',
 
   'session.create': 'Create',
   'session.saveChanges': 'Save changes',

@@ -38,6 +38,15 @@ describe('SettingsModal', () => {
     );
   });
 
+  it('hosts the SSH key manager as its own section', async () => {
+    render(<SettingsModal isOpen onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Keys' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'SSH keys' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(tauriInvoke().mock.calls.map(([command]) => command)).toContain('ssh_key_list'),
+    );
+  });
+
   it('shows the app version in About', async () => {
     render(<SettingsModal isOpen onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));

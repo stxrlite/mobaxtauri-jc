@@ -1,17 +1,39 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Button, Flex, HStack, Icon, IconButton, Text, VStack } from '@chakra-ui/react';
-import { LuCopy, LuDownload, LuKeyRound, LuPlus, LuTrash2, LuUpload } from 'react-icons/lu';
+import { AnimatePresence } from 'motion/react';
+import {
+  LuCopy,
+  LuDownload,
+  LuFolderInput,
+  LuKeyRound,
+  LuLock,
+  LuPlus,
+  LuTrash2,
+  LuUpload,
+} from 'react-icons/lu';
 import { invoke } from '@tauri-apps/api/core';
 import { ask, open, save } from '@tauri-apps/plugin-dialog';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useSessionStore } from '../store/useSessionStore';
 import { useTranslation } from '../store/useLocaleStore';
-import { toaster } from './ui/toaster';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  Row,
+  Spinner,
+  Text,
+  toaster,
+  tweenFast,
+} from '../ui';
 import SshKeyGenerateModal from './SshKeyGenerateModal';
+import { SettingsNote, SettingsSection } from './settings/SettingsLayout';
 import type { SshKeyMetadata } from '../types/sshKeys';
+import styles from './SshKeyManager.module.css';
 
 const formatDate = (seconds: number): string => {
-  if (!seconds) return '—';
+  if (!seconds) return '-';
   return new Date(seconds * 1000).toLocaleDateString(undefined, {
     year: 'numeric',
     month: '2-digit',
@@ -140,120 +162,57 @@ const SshKeyManager: React.FC = () => {
     }
   };
 
+  const openGenerate = () => setGenerateOpen(true);
+
   return (
-    <VStack align="stretch" gap={3} h="full">
-      <Flex justify="space-between" align="flex-start" gap={2}>
-        <Box>
-          <HStack gap={2}>
-            <Icon as={LuKeyRound} boxSize="14px" color="blue.fg" />
-            <Text fontSize="14px" fontWeight="bold" color="fg">
-              {t('sshKeys.heading')}
-            </Text>
-          </HStack>
-          <Text fontSize="11px" color="fg.muted" mt={1}>
-            {t('sshKeys.helper')}
-          </Text>
-        </Box>
-        <HStack gap={1}>
-          <Button size="xs" variant="outline" onClick={() => void registerExisting()}>
-            <LuUpload /> {t('sshKeys.register')}
-          </Button>
-          <Button size="xs" colorPalette="blue" onClick={() => setGenerateOpen(true)}>
-            <LuPlus /> {t('sshKeys.generate')}
-          </Button>
-        </HStack>
-      </Flex>
+    <SettingsSection title={t('sshKeys.heading')} description={t('sshKeys.helper')}>
+      <Row justify="end" gap={2}>
+        <Button variant="secondary" icon={LuFolderInput} onClick={() => void registerExisting()}>
+          {t('sshKeys.register')}
+        </Button>
+        <Button variant="primary" icon={LuPlus} onClick={openGenerate}>
+          {t('sshKeys.generate')}
+        </Button>
+      </Row>
 
       {isLoading ? (
-        <Text fontSize="11px" color="fg.muted">
-          {t('sshKeys.loading')}
-        </Text>
+        <Row gap={2}>
+          <Spinner size="sm" />
+          <SettingsNote>{t('sshKeys.loading')}</SettingsNote>
+        </Row>
       ) : error ? (
-        <Text fontSize="11px" color="red.fg" role="alert">
+        <SettingsNote tone="danger" role="alert">
           {t('sshKeys.loadFailed')}: {error}
-        </Text>
+        </SettingsNote>
       ) : keys.length === 0 ? (
-        <Text fontSize="11px" color="fg.muted">
-          {t('sshKeys.empty')}
-        </Text>
+        <Card padding={2}>
+          <EmptyState icon={LuKeyRound} title={t('sshKeys.empty')} />
+        </Card>
       ) : (
-        <VStack align="stretch" gap={2} overflowY="auto" className="custom-scrollbar">
-          {keys.map((key) => (
-            <Box key={key.id} p={2} borderRadius="md" bg="bg.muted">
-              <Flex justify="space-between" gap={2} align="flex-start">
-                <Box flex={1} minW={0}>
-                  <HStack gap={2}>
-                    <Text fontSize="12px" fontWeight="600" color="fg" lineClamp={1}>
-                      {key.name}
-                    </Text>
-                    {key.encrypted && (
-                      <Text fontSize="9px" color="orange.fg">
-                        {t('sshKeys.encrypted')}
-                      </Text>
-                    )}
-                    <Text fontSize="9px" color="fg.subtle">
-                      {key.managed ? t('sshKeys.managed') : t('sshKeys.external')}
-                    </Text>
-                  </HStack>
-                  <Text
-                    fontSize="10px"
-                    color="fg.muted"
-                    fontFamily="monospace"
-                    wordBreak="break-all"
-                  >
-                    {key.keyType} · {key.fingerprint}
-                  </Text>
-                  <Text fontSize="10px" color="fg.subtle" wordBreak="break-all">
-                    {key.path}
-                  </Text>
-                  <Text fontSize="10px" color="fg.subtle">
-                    {t('sshKeys.created')}: {formatDate(key.createdAt)}
-                  </Text>
-                </Box>
-                <HStack gap={0}>
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t('sshKeys.copyPublic', { name: key.name })}
-                    title={t('sshKeys.copyPublic', { name: key.name })}
-                    onClick={() => void copyPublicKey(key)}
-                  >
-                    <LuCopy />
-                  </IconButton>
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t('sshKeys.deploy', { name: key.name })}
-                    title={canDeploy ? t('sshKeys.deployHint') : t('sshKeys.deployUnavailable')}
-                    disabled={!canDeploy}
-                    onClick={() => void deployKey(key)}
-                  >
-                    <LuUpload />
-                  </IconButton>
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t('sshKeys.export', { name: key.name })}
-                    title={t('sshKeys.export')}
-                    onClick={() => void exportKey(key)}
-                  >
-                    <LuDownload />
-                  </IconButton>
-                  <IconButton
-                    size="xs"
-                    variant="ghost"
-                    colorPalette="red"
-                    aria-label={t('sshKeys.remove', { name: key.name })}
-                    title={t('sshKeys.remove')}
-                    onClick={() => void removeKey(key)}
-                  >
-                    <LuTrash2 />
-                  </IconButton>
-                </HStack>
-              </Flex>
-            </Box>
-          ))}
-        </VStack>
+        <div className={styles.list} role="list" aria-label={t('sshKeys.heading')}>
+          <AnimatePresence initial={false}>
+            {keys.map((key) => (
+              <Card
+                key={key.id}
+                role="listitem"
+                padding={4}
+                className={styles.key}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, transition: tweenFast }}
+              >
+                <KeyCardBody
+                  keyMeta={key}
+                  canDeploy={canDeploy}
+                  onCopy={() => void copyPublicKey(key)}
+                  onDeploy={() => void deployKey(key)}
+                  onExport={() => void exportKey(key)}
+                  onRemove={() => void removeKey(key)}
+                />
+              </Card>
+            ))}
+          </AnimatePresence>
+        </div>
       )}
 
       <SshKeyGenerateModal
@@ -261,8 +220,88 @@ const SshKeyManager: React.FC = () => {
         onClose={() => setGenerateOpen(false)}
         onGenerated={(key) => setKeys((entries) => [...entries, key])}
       />
-    </VStack>
+    </SettingsSection>
   );
 };
+
+interface KeyCardBodyProps {
+  keyMeta: SshKeyMetadata;
+  canDeploy: boolean;
+  onCopy: () => void;
+  onDeploy: () => void;
+  onExport: () => void;
+  onRemove: () => void;
+}
+
+function KeyCardBody({
+  keyMeta: key,
+  canDeploy,
+  onCopy,
+  onDeploy,
+  onExport,
+  onRemove,
+}: KeyCardBodyProps) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div className={styles.header}>
+        <div className={styles.titles}>
+          <Text size="lg" weight="semibold" truncate>
+            {key.name}
+          </Text>
+          <Row gap={1.5} wrap>
+            <Badge>{key.keyType}</Badge>
+            {key.encrypted && (
+              <Badge tone="warning" icon={LuLock}>
+                {t('sshKeys.encrypted')}
+              </Badge>
+            )}
+            <Badge>{key.managed ? t('sshKeys.managed') : t('sshKeys.external')}</Badge>
+          </Row>
+        </div>
+        <Row gap={0.5} className={styles.actions}>
+          <IconButton
+            icon={LuCopy}
+            size="sm"
+            label={t('sshKeys.copyPublic', { name: key.name })}
+            onClick={onCopy}
+          />
+          <IconButton
+            icon={LuUpload}
+            size="sm"
+            label={t('sshKeys.deploy', { name: key.name })}
+            tooltipContent={canDeploy ? t('sshKeys.deployHint') : t('sshKeys.deployUnavailable')}
+            disabled={!canDeploy}
+            onClick={onDeploy}
+          />
+          <IconButton
+            icon={LuDownload}
+            size="sm"
+            label={t('sshKeys.export', { name: key.name })}
+            onClick={onExport}
+          />
+          <IconButton
+            icon={LuTrash2}
+            size="sm"
+            variant="danger"
+            label={t('sshKeys.removeKey', { name: key.name })}
+            onClick={onRemove}
+          />
+        </Row>
+      </div>
+      <Text size="sm" tone="muted" mono className={styles.fingerprint}>
+        {key.fingerprint}
+      </Text>
+      <div className={styles.meta}>
+        <Text size="xs" tone="subtle" mono className={styles.path}>
+          {key.path}
+        </Text>
+        <Text size="xs" tone="subtle">
+          {t('sshKeys.created')}: {formatDate(key.createdAt)}
+        </Text>
+      </div>
+    </>
+  );
+}
 
 export default SshKeyManager;

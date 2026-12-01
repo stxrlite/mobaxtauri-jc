@@ -550,6 +550,7 @@ export const id: Record<TranslationKey, string> = {
   'sshKeys.copyPublic': 'Salin kunci publik untuk {name}',
   'sshKeys.deploy': 'Pasang {name}',
   'sshKeys.export': 'Ekspor {name}',
+  'sshKeys.removeKey': 'Hapus {name}',
 
   'session.create': 'Buat',
   'session.saveChanges': 'Simpan perubahan',
