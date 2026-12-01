@@ -18,6 +18,7 @@ mod sftp_conflict;
 pub mod sftp_folder_resume;
 mod sftp_open;
 pub mod sftp_permissions;
+pub mod sftp_registry;
 pub mod sftp_remove;
 pub mod sftp_resume;
 pub mod sftp_sync;
@@ -54,7 +55,7 @@ use tokio::sync::Mutex;
 
 pub struct AppState {
     pub ssh_sessions: SessionManager,
-    pub sftp_sessions: Mutex<HashMap<String, std::sync::Arc<russh_sftp::client::SftpSession>>>,
+    pub sftp_sessions: crate::sftp_registry::SftpRegistry<russh_sftp::client::SftpSession>,
     pub sftp_homes: Mutex<HashMap<String, String>>,
     pub diagnostics: crate::diagnostics::DiagnosticsService,
 }
@@ -185,13 +186,7 @@ async fn ssh_key_deploy(
     key_id: String,
 ) -> Result<(), String> {
     let public_key = keys.public_key(&app_handle, &key_id).await?;
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     let cached_home = state.sftp_homes.lock().await.get(&session_id).cloned();
     let home = match cached_home {
         Some(home) => home,
@@ -405,7 +400,7 @@ async fn ssh_connect(
         log_writer,
     );
 
-    let (handle, channel_id, channel, sftp, report) =
+    let (handle, channel_id, channel, report) =
         // The budget pauses while sign-in waits on the user or a second
         // factor; those waits carry their own limits in auth_prompts.
         match crate::connect_budget::run_with_budget(
@@ -448,7 +443,7 @@ async fn ssh_connect(
 
     // Clean up any existing session with the same ID
     state.ssh_sessions.remove(&session_id).await;
-    state.sftp_sessions.lock().await.remove(&session_id);
+    state.sftp_sessions.remove(&session_id).await;
     state.sftp_homes.lock().await.remove(&session_id);
     emit_ssh_health(&app_handle, session_id.clone(), None);
 
@@ -462,12 +457,6 @@ async fn ssh_connect(
             channel,
         )
         .await;
-    let sftp_home = sftp.canonicalize(".").await.ok();
-    state
-        .sftp_sessions
-        .lock()
-        .await
-        .insert(session_id.clone(), std::sync::Arc::new(sftp));
 
     let connected_at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -488,9 +477,11 @@ async fn ssh_connect(
             host_key_type: report.host_key_type,
             host_key_fingerprint: report.host_key_fingerprint,
             jump_session_id: diagnostic_jump,
-            sftp_home,
+            sftp_home: None,
         })
         .await;
+
+    spawn_sftp_open(&state, &session_id).await?;
 
     emit_ssh_session_state(
         &app_handle,
@@ -501,6 +492,40 @@ async fn ssh_connect(
     );
 
     Ok(format!("Connected to session {}", session_id))
+}
+
+/// How long the background SFTP open may take; Duo-style approvals on the
+/// SFTP channel can need a minute.
+const SFTP_OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Opens a session's SFTP channel in the background. SFTP commands wait on
+/// the registry slot meanwhile; disconnecting abandons the open.
+async fn spawn_sftp_open(state: &AppState, session_id: &str) -> Result<(), String> {
+    let handle = state.ssh_sessions.connection_handle(session_id).await?;
+    let opening = state.sftp_sessions.begin(session_id).await;
+    let diagnostics = state.diagnostics.clone();
+    let session_id = session_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        let started = std::time::Instant::now();
+        let opened = tokio::select! {
+            opened = tokio::time::timeout(SFTP_OPEN_TIMEOUT, crate::ssh::open_sftp(&handle)) => opened,
+            _ = opening.abandoned() => return,
+        };
+        match opened {
+            Ok(Ok(sftp)) => {
+                let home = sftp.canonicalize(".").await.ok();
+                let sftp_ms = started.elapsed().as_millis() as u64;
+                diagnostics.record_sftp(&session_id, sftp_ms, home).await;
+                opening.ready(sftp);
+            }
+            Ok(Err(error)) => {
+                log::warn!("SFTP unavailable for {session_id}: {error}");
+                opening.failed(error);
+            }
+            Err(_) => opening.failed("SFTP did not start in time for this session"),
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -547,7 +572,7 @@ async fn ssh_disconnect(
     state.ssh_sessions.remove(&session_id).await;
     transfers.cancel_session(&session_id).await;
     forwards.remove_session(&session_id).await;
-    state.sftp_sessions.lock().await.remove(&session_id);
+    state.sftp_sessions.remove(&session_id).await;
     state.sftp_homes.lock().await.remove(&session_id);
 
     emit_ssh_session_state(
@@ -647,43 +672,38 @@ async fn sftp_list_dir(
     session_id: String,
     path: String,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let sftp_sessions = state.sftp_sessions.lock().await;
-    if let Some(sftp) = sftp_sessions.get(&session_id) {
-        let path = if path.is_empty() { "." } else { &path };
-        let entries = tokio::time::timeout(std::time::Duration::from_secs(30), sftp.read_dir(path))
-            .await
-            .map_err(|_| "Failed to read directory: Operation timed out after 30s".to_string())?
-            .map_err(|e| format!("Failed to read directory: {e:?}"))?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
+    let path = if path.is_empty() { "." } else { &path };
+    let entries = tokio::time::timeout(std::time::Duration::from_secs(30), sftp.read_dir(path))
+        .await
+        .map_err(|_| "Failed to read directory: Operation timed out after 30s".to_string())?
+        .map_err(|e| format!("Failed to read directory: {e:?}"))?;
 
-        let mut result = Vec::new();
-        for entry in entries {
-            let metadata = entry.metadata();
-            let modified = metadata.modified().ok().and_then(|t| {
-                t.duration_since(std::time::UNIX_EPOCH)
-                    .ok()
-                    .map(|d| d.as_secs())
-            });
+    let mut result = Vec::new();
+    for entry in entries {
+        let metadata = entry.metadata();
+        let modified = metadata.modified().ok().and_then(|t| {
+            t.duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .map(|d| d.as_secs())
+        });
 
-            let is_dir = metadata.is_dir();
-            let permissions_str =
-                crate::sftp_utils::format_permissions(metadata.permissions, is_dir);
+        let is_dir = metadata.is_dir();
+        let permissions_str = crate::sftp_utils::format_permissions(metadata.permissions, is_dir);
 
-            result.push(serde_json::json!({
-                "name": entry.file_name(),
-                "is_dir": is_dir,
-                "is_file": !is_dir,
-                "size": metadata.len(),
-                "modified": modified,
-                "uid": metadata.uid,
-                "gid": metadata.gid,
-                "permissions": permissions_str,
-                "mode": metadata.permissions,
-            }));
-        }
-        Ok(result)
-    } else {
-        Err("SFTP session not found".into())
+        result.push(serde_json::json!({
+            "name": entry.file_name(),
+            "is_dir": is_dir,
+            "is_file": !is_dir,
+            "size": metadata.len(),
+            "modified": modified,
+            "uid": metadata.uid,
+            "gid": metadata.gid,
+            "permissions": permissions_str,
+            "mode": metadata.permissions,
+        }));
     }
+    Ok(result)
 }
 
 #[tauri::command]
@@ -693,13 +713,7 @@ async fn sftp_set_permissions(
     path: String,
     mode: u32,
 ) -> Result<(), String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_permissions::set_permissions(&sftp, &path, mode).await
 }
 
@@ -709,13 +723,7 @@ async fn sftp_remove_many(
     session_id: String,
     paths: Vec<String>,
 ) -> Result<crate::sftp_remove::RemoveManyResult, String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     Ok(crate::sftp_remove::remove_many(&sftp, paths).await)
 }
 
@@ -729,13 +737,7 @@ async fn sftp_download_file(
     local_path: String,
     transfer_id: String,
 ) -> Result<(), String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_transfer::download_file(
         &app_handle,
         &sftp,
@@ -763,13 +765,7 @@ async fn sftp_upload_file(
     transfer_id: String,
     conflict_policy: Option<String>,
 ) -> Result<(), String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_transfer::upload_file(
         &app_handle,
         &sftp,
@@ -850,13 +846,7 @@ async fn sftp_copy_file(
     transfer_id: String,
     conflict_policy: Option<String>,
 ) -> Result<(), String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_transfer::copy_file(
         &app_handle,
         &sftp,
@@ -879,13 +869,7 @@ async fn sftp_open_file(
 ) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     log::info!("Opening file locally {}", remote_path);
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
 
     let local_path =
         crate::sftp_open::stage_remote_file(&sftp, &remote_path, &std::env::temp_dir()).await?;
@@ -906,10 +890,7 @@ async fn sftp_rename(
     new_path: String,
 ) -> Result<(), String> {
     log::info!("Renaming SFTP {} to {}", old_path, new_path);
-    let sftp_sessions = state.sftp_sessions.lock().await;
-    let sftp = sftp_sessions
-        .get(&session_id)
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
 
     sftp.rename(&old_path, &new_path)
         .await
@@ -925,10 +906,7 @@ async fn sftp_read_file_content(
     remote_path: String,
 ) -> Result<SftpReadFileContent, String> {
     log::info!("Reading file content {}", remote_path);
-    let sftp_sessions = state.sftp_sessions.lock().await;
-    let sftp = sftp_sessions
-        .get(&session_id)
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
 
     let metadata = sftp
         .metadata(&remote_path)
@@ -974,13 +952,7 @@ async fn sftp_download_folder(
     transfer_id: String,
     conflict_policy: Option<String>,
 ) -> Result<(), String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_transfer::download_folder(
         &app_handle,
         &sftp,
@@ -1009,13 +981,7 @@ async fn sftp_upload_folder(
     transfer_id: String,
     conflict_policy: Option<String>,
 ) -> Result<(), String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_transfer::upload_folder(
         &app_handle,
         &sftp,
@@ -1043,13 +1009,7 @@ async fn sftp_sync_plan(
         .ok_or_else(|| "Direction must be push or pull".to_string())?;
     let conflict_policy = crate::sftp_sync::parse_conflict_policy(&conflict_policy)
         .ok_or_else(|| "Conflict policy must be overwrite, skip, or rename".to_string())?;
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     let remote_tree = crate::sftp_utils::collect_remote_tree(&sftp, &remote_path).await?;
     crate::sftp_sync::plan_sync(
         std::path::Path::new(&local_path),
@@ -1070,13 +1030,7 @@ async fn sftp_sync_apply(
     session_id: String,
     plan: crate::sftp_sync::SyncPlan,
 ) -> Result<crate::sftp_sync::SyncApplyResult, String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     crate::sftp_sync::apply_sync(&app_handle, &sftp, &transfers, &session_id, plan).await
 }
 
@@ -1096,10 +1050,7 @@ async fn sftp_write_file_content(
     expected_mtime: Option<u32>,
 ) -> Result<(), String> {
     log::info!("Writing file content {}", remote_path);
-    let sftp_sessions = state.sftp_sessions.lock().await;
-    let sftp = sftp_sessions
-        .get(&session_id)
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
 
     if let Ok(metadata) = sftp.metadata(&remote_path).await {
         if let (Some(expected), Some(current)) = (expected_mtime, metadata.mtime) {
@@ -1129,10 +1080,7 @@ async fn sftp_remove(
     is_dir: bool,
 ) -> Result<(), String> {
     log::info!("Removing SFTP path: {} (is_dir: {})", path, is_dir);
-    let sftp_sessions = state.sftp_sessions.lock().await;
-    let sftp = sftp_sessions
-        .get(&session_id)
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
 
     if is_dir {
         // Simple recursive delete implementation
@@ -1168,7 +1116,7 @@ async fn sftp_remove(
             Ok(())
         }
 
-        recursive_remove(sftp, &path).await?;
+        recursive_remove(&sftp, &path).await?;
     } else {
         sftp.remove_file(&path)
             .await
@@ -1186,13 +1134,7 @@ async fn sftp_create_file(
     conflict_policy: Option<String>,
 ) -> Result<(), String> {
     log::info!("Creating SFTP file {}", path);
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     let target_path = crate::sftp_conflict::resolve_destination(
         &sftp,
         &path,
@@ -1225,13 +1167,7 @@ async fn sftp_path_variants(
     session_id: String,
     remote_path: String,
 ) -> Result<SftpPathVariants, String> {
-    let sftp = state
-        .sftp_sessions
-        .lock()
-        .await
-        .get(&session_id)
-        .cloned()
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
     let cached_home = state.sftp_homes.lock().await.get(&session_id).cloned();
     let home = match cached_home {
         Some(home) => Some(home),
@@ -1264,10 +1200,7 @@ async fn sftp_create_dir(
     path: String,
 ) -> Result<(), String> {
     log::info!("Creating SFTP directory: {}", path);
-    let sftp_sessions = state.sftp_sessions.lock().await;
-    let sftp = sftp_sessions
-        .get(&session_id)
-        .ok_or("SFTP session not found")?;
+    let sftp = state.sftp_sessions.get(&session_id).await?;
 
     sftp.create_dir(&path)
         .await
@@ -1614,7 +1547,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState {
             ssh_sessions: SessionManager::default(),
-            sftp_sessions: Mutex::new(HashMap::new()),
+            sftp_sessions: Default::default(),
             sftp_homes: Mutex::new(HashMap::new()),
             diagnostics: crate::diagnostics::DiagnosticsService::default(),
         })

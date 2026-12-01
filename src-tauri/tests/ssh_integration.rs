@@ -1022,7 +1022,7 @@ async fn download_resumes_from_the_partial_file() {
 #[tokio::test]
 async fn connection_report_captures_auth_and_timing() {
     let ctx = TestContext::start("diagnostics", HostTrust::Trusted, AuthorizedKey::None).await;
-    let (_handle, _channel_id, _channel, _sftp, report) = SshSession::connect_with_report(
+    let (_handle, _channel_id, _channel, report) = SshSession::connect_with_report(
         ctx.handle.clone(),
         format!(
             "it-report-{}",

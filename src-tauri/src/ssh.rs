@@ -446,7 +446,6 @@ impl SshSession {
             russh::client::Handle<ClientHandler<R>>,
             russh::ChannelId,
             russh::Channel<russh::client::Msg>,
-            SftpSession,
             ConnectReport,
         ),
         Box<dyn std::error::Error>,
@@ -622,19 +621,15 @@ impl SshSession {
         channel.request_shell(true).await?;
         log::info!("Shell session established.");
         let shell_ms = shell_started.elapsed().as_millis() as u64;
-        let sftp_started = std::time::Instant::now();
 
         if let Some(payload) = startup_command.as_deref().and_then(startup_command_payload) {
             log::info!("Sending the session startup command");
             channel.data(&payload[..]).await?;
         }
 
-        log::info!("Opening SFTP channel...");
-        let sftp_channel = session.channel_open_session().await?;
-        sftp_channel.request_subsystem(true, "sftp").await?;
-        let sftp = SftpSession::new(sftp_channel.into_stream()).await?;
-        log::info!("SFTP session initialized.");
-        let sftp_ms = sftp_started.elapsed().as_millis() as u64;
+        // SFTP is not opened here: see open_sftp. The shell is usable now,
+        // which matters on servers that ask for a second factor inside the
+        // session, where an SFTP channel would block on that factor.
         let host_key = host_key.lock().unwrap().clone();
         let (host_key_type, host_key_fingerprint) = match host_key {
             Some((key_type, fingerprint)) => (Some(key_type), Some(fingerprint)),
@@ -645,7 +640,7 @@ impl SshSession {
                 tcp_ms,
                 auth_ms,
                 shell_ms,
-                sftp_ms,
+                sftp_ms: 0,
                 total_ms: total_started.elapsed().as_millis() as u64,
             },
             auth_attempted,
@@ -655,8 +650,28 @@ impl SshSession {
             host_key_fingerprint,
         };
 
-        Ok((session, channel_id, channel, sftp, report))
+        Ok((session, channel_id, channel, report))
     }
+}
+
+/// Opens the SFTP subsystem on an established connection.
+pub async fn open_sftp<H: russh::client::Handler>(
+    handle: &russh::client::Handle<H>,
+) -> Result<SftpSession, String> {
+    log::info!("Opening SFTP channel...");
+    let channel = handle
+        .channel_open_session()
+        .await
+        .map_err(|error| format!("Failed to open the SFTP channel: {error}"))?;
+    channel
+        .request_subsystem(true, "sftp")
+        .await
+        .map_err(|error| format!("The server refused SFTP: {error}"))?;
+    let sftp = SftpSession::new(channel.into_stream())
+        .await
+        .map_err(|error| format!("SFTP did not start: {error}"))?;
+    log::info!("SFTP session initialized.");
+    Ok(sftp)
 }
 
 impl SshSession {
@@ -688,7 +703,7 @@ impl SshSession {
         ),
         Box<dyn std::error::Error>,
     > {
-        Self::connect_with_report(
+        let (handle, channel_id, channel, _report) = Self::connect_with_report(
             app_handle,
             session_id,
             host,
@@ -706,8 +721,9 @@ impl SshSession {
             remote_forwards,
             log_writer,
         )
-        .await
-        .map(|(handle, channel_id, channel, sftp, _report)| (handle, channel_id, channel, sftp))
+        .await?;
+        let sftp = open_sftp(&handle).await?;
+        Ok((handle, channel_id, channel, sftp))
     }
 }
 

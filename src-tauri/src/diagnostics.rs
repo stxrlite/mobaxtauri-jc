@@ -63,6 +63,14 @@ impl DiagnosticsService {
     pub async fn get(&self, session_id: &str) -> Option<ConnectionDiagnostics> {
         self.reports.lock().await.get(session_id).cloned()
     }
+
+    /// Fills in SFTP details once a session's background SFTP channel is up.
+    pub async fn record_sftp(&self, session_id: &str, sftp_ms: u64, sftp_home: Option<String>) {
+        if let Some(report) = self.reports.lock().await.get_mut(session_id) {
+            report.timings.sftp_ms = sftp_ms;
+            report.sftp_home = sftp_home;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -98,6 +106,25 @@ mod tests {
         let service = DiagnosticsService::default();
         service.record(report()).await;
         assert_eq!(service.get("ssh-1").await, Some(report()));
+        assert!(service.get("missing").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn fills_in_sftp_details_later() {
+        let service = DiagnosticsService::default();
+        service
+            .record(ConnectionDiagnostics {
+                sftp_home: None,
+                ..report()
+            })
+            .await;
+        service
+            .record_sftp("ssh-1", 42, Some("/home/operator".into()))
+            .await;
+        service.record_sftp("missing", 1, None).await;
+        let stored = service.get("ssh-1").await.unwrap();
+        assert_eq!(stored.timings.sftp_ms, 42);
+        assert_eq!(stored.sftp_home.as_deref(), Some("/home/operator"));
         assert!(service.get("missing").await.is_none());
     }
 }
