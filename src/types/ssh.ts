@@ -72,6 +72,14 @@ export interface SshAuthPromptField {
   echo: boolean;
 }
 
+/** Mirrors Rust `quick_connect::QuickConnectTarget`. */
+export interface QuickConnectTarget {
+  user: string;
+  host: string;
+  /** Null when the input named no port. */
+  port: number | null;
+}
+
 /** Mirrors Rust `auth_prompts::DuoFactorKind`. */
 export type DuoFactorKind = 'push' | 'phone' | 'sms' | 'other';
 

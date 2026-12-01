@@ -298,7 +298,7 @@ export const en = {
   'dashboard.newSession': 'New session',
   'app.activeSessionsTitle': 'Active sessions',
   'app.stay': 'Stay',
-  'app.invalidQuickConnect': 'Invalid format. Use user@host or user@host:port',
+  'app.invalidQuickConnect': 'Use user@host, user@host:port, or an ssh command',
   'app.closeConfirm':
     'SSH sessions are still connected. Closing MobaXTauri will disconnect them. Close anyway?',
   'app.close': 'Close',

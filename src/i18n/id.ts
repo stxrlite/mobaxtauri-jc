@@ -296,7 +296,7 @@ export const id: Record<TranslationKey, string> = {
   'dashboard.newSession': 'Sesi baru',
   'app.activeSessionsTitle': 'Sesi aktif',
   'app.stay': 'Tetap',
-  'app.invalidQuickConnect': 'Format tidak valid. Gunakan pengguna@host atau pengguna@host:port',
+  'app.invalidQuickConnect': 'Gunakan pengguna@host, pengguna@host:port, atau perintah ssh',
   'app.closeConfirm': 'Sesi SSH masih terhubung. Menutup MobaXTauri akan memutusnya. Tetap tutup?',
   'app.close': 'Tutup',
   'diagnostics.open': 'Diagnostik koneksi',

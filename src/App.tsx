@@ -53,6 +53,7 @@ import { consumeDetached, markDetached, markPendingAttach } from './utils/detach
 import {
   getSshConnectionTimeoutSeconds,
   SSH_HEALTH_EVENT,
+  type QuickConnectTarget,
   type SshConnectRequest,
   type SshHealthEvent,
 } from './types/ssh';
@@ -215,15 +216,20 @@ function App() {
       const str = (valueOverride ?? quickConnectStr).trim();
       if (!str) return;
 
-      const match = str.match(/^([^@]+)@([^:]+)(?::(\d+))?$/);
-      if (!match) {
-        toaster.create({ title: t('app.invalidQuickConnect'), type: 'error' });
+      let target: QuickConnectTarget;
+      try {
+        target = await invoke<QuickConnectTarget>('quick_connect_parse', { input: str });
+      } catch (error) {
+        toaster.create({
+          title: t('app.invalidQuickConnect'),
+          description: String(error),
+          type: 'error',
+        });
         return;
       }
 
-      const user = match[1];
-      const host = match[2];
-      const port = match[3] ? parseInt(match[3], 10) : 22;
+      const { user, host } = target;
+      const port = target.port ?? 22;
       const sessionId = createQuickSessionId();
 
       useSessionStore.getState().addSession({
