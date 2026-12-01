@@ -67,6 +67,7 @@ pub async fn download_file<R: Runtime>(
     transfer_id: String,
 ) -> Result<(), String> {
     log::info!("Downloading {} to {}", remote_path, local_path);
+    sftp_utils::ensure_contained_local_destination(&local_path)?;
     let kind = crate::transfers::TransferKind::Download;
     let label = sftp_utils::final_segment(&remote_path);
     let mut remote_file = sftp
@@ -549,6 +550,7 @@ pub async fn download_folder<R: Runtime>(
     conflict_policy: Option<String>,
 ) -> Result<(), String> {
     log::info!("Downloading folder {} to {}", remote_path, local_path);
+    sftp_utils::ensure_contained_local_destination(&local_path)?;
     let kind = crate::transfers::TransferKind::FolderDownload;
     let label = sftp_utils::final_segment(&remote_path);
     let target_root = crate::sftp_conflict::resolve_destination_local(

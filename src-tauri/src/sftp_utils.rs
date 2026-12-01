@@ -42,6 +42,23 @@ pub fn file_too_large_error(size: Option<u64>, limit: u64) -> Option<String> {
     ))
 }
 
+/// Refuses a local download destination that contains a `..` component.
+/// Save dialogs and the local pane hand out normalized paths, so a parent
+/// hop can only come from a remote entry name joined onto the folder the
+/// user picked; a hostile server would otherwise write outside it (for
+/// example `..\..\AppData\...\Startup\run.bat` on Windows).
+pub fn ensure_contained_local_destination(path: &str) -> Result<(), String> {
+    let climbs = std::path::Path::new(path)
+        .components()
+        .any(|component| matches!(component, std::path::Component::ParentDir));
+    if climbs {
+        return Err(format!(
+            "Refusing to download outside the chosen folder: {path}"
+        ));
+    }
+    Ok(())
+}
+
 /// The final path segment, ignoring a trailing slash.
 pub fn final_segment(path: &str) -> String {
     let trimmed = path.trim_end_matches('/');
@@ -384,6 +401,27 @@ mod tests {
             file_too_large_error(Some(6 * 1024 * 1024), EDITOR_MAX_FILE_BYTES).as_deref(),
             Some("File is 6.0 MB which exceeds the 5.0 MB limit. Download it instead.")
         );
+    }
+
+    #[test]
+    fn local_destination_must_not_climb_out_of_the_chosen_folder() {
+        assert!(ensure_contained_local_destination("/home/u/Downloads/report.txt").is_ok());
+        assert!(ensure_contained_local_destination("/home/u/Downloads/..hidden").is_ok());
+        assert!(ensure_contained_local_destination("/home/u/Downloads/a..b").is_ok());
+        let error = ensure_contained_local_destination("/home/u/Downloads/../.bashrc")
+            .expect_err("parent hop must be refused");
+        assert!(error.contains("outside the chosen folder"), "{error}");
+        assert!(ensure_contained_local_destination("/home/u/Downloads/sub/../../x").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn local_destination_rejects_backslash_parent_hops_on_windows() {
+        assert!(ensure_contained_local_destination(
+            r"C:\Users\u\Downloads\..\..\AppData\Roaming\run.bat"
+        )
+        .is_err());
+        assert!(ensure_contained_local_destination(r"C:\Users\u\Downloads\report.txt").is_ok());
     }
 
     #[test]
