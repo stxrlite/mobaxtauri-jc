@@ -6,7 +6,7 @@ import { SFTP_TRANSFER_EVENT, type SftpTransferEvent } from '../types/sftp';
 import { formatFileSize } from '../utils/formatFileSize';
 import { loadTransferConcurrency } from '../utils/transferConcurrency';
 import { loadBandwidthLimitKbps } from '../utils/bandwidthLimit';
-import { toaster } from '../components/ui/toaster';
+import { toaster } from '../ui';
 
 /**
  * One application-level listener for SFTP progress events. Keeping this out of
