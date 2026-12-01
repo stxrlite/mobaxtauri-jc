@@ -266,6 +266,7 @@ export const en = {
   'dashboard.noRecentHint': 'Hosts you connect to show up here.',
   'dashboard.connected': 'Connected',
   'dashboard.favorite': 'Favorite',
+  'dashboard.newSession': 'New session',
   'app.activeSessionsTitle': 'Active sessions',
   'app.stay': 'Stay',
   'app.invalidQuickConnect': 'Invalid format. Use user@host or user@host:port',

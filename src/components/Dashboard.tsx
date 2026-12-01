@@ -15,6 +15,7 @@ import {
   LuFolder,
   LuFolderOpen,
   LuHistory,
+  LuPlus,
   LuServer,
   LuStar,
   LuTerminal,
@@ -156,9 +157,14 @@ function SessionCard({ session, isConnected, onConnect }: SessionCardProps) {
 interface DashboardProps {
   onQuickConnect: (str: string) => void;
   onConnectSession: (session: Session) => void;
+  onNewSession: () => void;
 }
 
-export default function Dashboard({ onQuickConnect, onConnectSession }: DashboardProps) {
+export default function Dashboard({
+  onQuickConnect,
+  onConnectSession,
+  onNewSession,
+}: DashboardProps) {
   const { t } = useTranslation();
   const sessions = useSessionStore((state) => state.sessions);
   const snippets = useSessionStore((state) => state.snippets);
@@ -341,6 +347,13 @@ export default function Dashboard({ onQuickConnect, onConnectSession }: Dashboar
                       selectedFolder
                         ? t('dashboard.noSessionsInFolderHint')
                         : t('dashboard.noRecentHint')
+                    }
+                    action={
+                      selectedFolder ? undefined : (
+                        <Button variant="primary" size="sm" icon={LuPlus} onClick={onNewSession}>
+                          {t('dashboard.newSession')}
+                        </Button>
+                      )
                     }
                   />
                 ) : (

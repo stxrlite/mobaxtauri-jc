@@ -604,6 +604,7 @@ function App() {
                 );
               }}
               onConnectSession={handleConnectSession}
+              onNewSession={handleNewSession}
             />
           </div>
         </ViewPane>

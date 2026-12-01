@@ -36,8 +36,15 @@ const sessions: Session[] = [
 const renderDashboard = () => {
   const onQuickConnect = vi.fn();
   const onConnectSession = vi.fn();
-  render(<Dashboard onQuickConnect={onQuickConnect} onConnectSession={onConnectSession} />);
-  return { onQuickConnect, onConnectSession };
+  const onNewSession = vi.fn();
+  render(
+    <Dashboard
+      onQuickConnect={onQuickConnect}
+      onConnectSession={onConnectSession}
+      onNewSession={onNewSession}
+    />,
+  );
+  return { onQuickConnect, onConnectSession, onNewSession };
 };
 
 /** The bento tile that owns the heading with this name. */
@@ -103,6 +110,14 @@ describe('Dashboard', () => {
     expect(
       useSessionStore.getState().sessions.find((session) => session.id === 'ssh-lab')?.isFavorite,
     ).toBe(false);
+  });
+
+  it('offers a new session when there are no recent sessions', () => {
+    useSessionStore.setState({ sessions: [], folders: [] });
+    const { onNewSession } = renderDashboard();
+    expect(screen.getByText('No recent sessions yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+    expect(onNewSession).toHaveBeenCalled();
   });
 
   it('shows the sessions of a chosen folder and goes back', async () => {

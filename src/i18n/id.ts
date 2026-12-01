@@ -264,6 +264,7 @@ export const id: Record<TranslationKey, string> = {
   'dashboard.noRecentHint': 'Host yang Anda hubungkan akan muncul di sini.',
   'dashboard.connected': 'Terhubung',
   'dashboard.favorite': 'Favorit',
+  'dashboard.newSession': 'Sesi baru',
   'app.activeSessionsTitle': 'Sesi aktif',
   'app.stay': 'Tetap',
   'app.invalidQuickConnect': 'Format tidak valid. Gunakan pengguna@host atau pengguna@host:port',
