@@ -87,6 +87,16 @@ describe('TabBar accessibility', () => {
     expect(screen.getByText('Broadcasting')).toBeInTheDocument();
   });
 
+  it('opens a new session only from a double-click on empty bar space', () => {
+    const props = renderTabBar({ paneCount: 2, paneSessionIds: ['ssh-prod', 'ssh-dev'] });
+    fireEvent.doubleClick(screen.getByRole('button', { name: /broadcast/i }));
+    expect(props.onNewSession).not.toHaveBeenCalled();
+
+    const bar = screen.getByRole('tablist').parentElement as HTMLElement;
+    fireEvent.doubleClick(bar);
+    expect(props.onNewSession).toHaveBeenCalledTimes(1);
+  });
+
   it('exposes a tablist with selected tabs and arrow navigation', () => {
     const { onActivateSession } = renderTabBar();
 

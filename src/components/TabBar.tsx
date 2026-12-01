@@ -124,8 +124,9 @@ const TabBar: React.FC<TabBarProps> = ({
   };
 
   const handleDoubleClickBar = (e: React.MouseEvent) => {
-    // Double-click on empty space in bar opens a new session
-    if ((e.target as HTMLElement).closest('[data-tab]')) return;
+    // Only a double-click on empty bar space opens a new session; tabs and
+    // toolbar controls keep their own meaning.
+    if ((e.target as HTMLElement).closest('[data-tab], button, [role="radio"]')) return;
     onNewSession();
   };
 
