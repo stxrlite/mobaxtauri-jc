@@ -188,4 +188,16 @@ describe('SftpWorkspace', () => {
     fireEvent.click(within(remotePane).getAllByRole('button', { name: 'Refresh' })[1]);
     await waitFor(() => expect(sftp.fetchDirectory).toHaveBeenCalledWith('ssh-1'));
   });
+
+  it('opens remote files by name and folders by path', () => {
+    setUp();
+    render(<SftpWorkspace />);
+    const remotePane = pane('Remote');
+
+    fireEvent.doubleClick(within(remotePane).getByRole('option', { name: /notes\.txt/ }));
+    fireEvent.doubleClick(within(remotePane).getByRole('option', { name: /app/ }));
+
+    expect(sftp.openFile).toHaveBeenCalledWith('ssh-1', 'notes.txt');
+    expect(sftp.cd).toHaveBeenCalledWith('ssh-1', '/srv/app');
+  });
 });

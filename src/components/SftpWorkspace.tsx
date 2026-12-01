@@ -309,8 +309,9 @@ const SftpWorkspace: React.FC = () => {
           upLabel={t('files.up')}
           refreshLabel={t('files.refresh')}
           onOpen={(entry) => {
+            // openFile joins its argument onto the current remote folder.
             if (entry.isDir) void cdRemote(activeSession.id, entry.path);
-            else void openRemoteFile(activeSession.id, entry.path);
+            else void openRemoteFile(activeSession.id, entry.name);
           }}
           onUp={() => void cdRemote(activeSession.id, '..')}
           onRefresh={() => void fetchRemote(activeSession.id)}
