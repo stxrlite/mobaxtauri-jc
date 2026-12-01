@@ -24,6 +24,7 @@ pub mod sftp_resume;
 pub mod sftp_sync;
 pub mod sftp_transfer;
 pub mod sftp_utils;
+pub mod side_channels;
 pub mod ssh;
 pub mod ssh_keys;
 pub mod terminal_theme;
@@ -58,6 +59,8 @@ pub struct AppState {
     pub sftp_sessions: crate::sftp_registry::SftpRegistry<russh_sftp::client::SftpSession>,
     pub sftp_homes: Mutex<HashMap<String, String>>,
     pub diagnostics: crate::diagnostics::DiagnosticsService,
+    /// Which sessions may open channels besides their shell.
+    pub side_channels: crate::side_channels::SideChannelPolicy,
 }
 
 #[tauri::command]
@@ -287,6 +290,8 @@ async fn ssh_connect(
     request: SshConnectRequest,
 ) -> Result<String, String> {
     let connection_timeout = request.connection_timeout()?;
+    // A reconnect starts fresh; the request carries the saved setting.
+    state.side_channels.remove(&request.session_id);
     let SshConnectRequest {
         session_id,
         host,
@@ -302,6 +307,7 @@ async fn ssh_connect(
         jump_session_id,
         startup_command,
         log_output,
+        single_channel,
         connection_timeout_secs: _,
     } = request;
     let credential_session_id = credential_session_id.unwrap_or_else(|| session_id.clone());
@@ -481,6 +487,7 @@ async fn ssh_connect(
         })
         .await;
 
+    state.side_channels.shell_ready(&session_id, single_channel);
     spawn_sftp_open(&state, &session_id).await?;
 
     emit_ssh_session_state(
@@ -504,8 +511,18 @@ async fn spawn_sftp_open(state: &AppState, session_id: &str) -> Result<(), Strin
     let handle = state.ssh_sessions.connection_handle(session_id).await?;
     let opening = state.sftp_sessions.begin(session_id).await;
     let diagnostics = state.diagnostics.clone();
+    let side_channels = state.side_channels.clone();
     let session_id = session_id.to_string();
     tauri::async_runtime::spawn(async move {
+        // On servers that ask for Duo on every channel, SFTP stays off.
+        let allowed = tokio::select! {
+            allowed = side_channels.allows_extra_channels(&session_id) => allowed,
+            _ = opening.abandoned() => return,
+        };
+        if !allowed {
+            opening.failed(crate::side_channels::SINGLE_CHANNEL_REFUSAL);
+            return;
+        }
         let started = std::time::Instant::now();
         let opened = tokio::select! {
             opened = tokio::time::timeout(SFTP_OPEN_TIMEOUT, crate::ssh::open_sftp(&handle)) => opened,
@@ -569,6 +586,7 @@ async fn ssh_disconnect(
     session_id: String,
 ) -> Result<(), String> {
     let _ = auth_prompts.cancel(&session_id).await;
+    state.side_channels.remove(&session_id);
     state.ssh_sessions.remove(&session_id).await;
     transfers.cancel_session(&session_id).await;
     forwards.remove_session(&session_id).await;
@@ -1405,6 +1423,9 @@ async fn ssh_health_check(
 
 #[tauri::command]
 async fn ssh_detect_os(state: State<'_, AppState>, session_id: String) -> Result<String, String> {
+    if !state.side_channels.allows_extra_channels(&session_id).await {
+        return Err(crate::side_channels::SINGLE_CHANNEL_REFUSAL.into());
+    }
     let handle = state.ssh_sessions.connection_handle(&session_id).await?;
 
     let exec_channel = tokio::time::timeout(
@@ -1550,6 +1571,7 @@ pub fn run() {
             sftp_sessions: Default::default(),
             sftp_homes: Mutex::new(HashMap::new()),
             diagnostics: crate::diagnostics::DiagnosticsService::default(),
+            side_channels: Default::default(),
         })
         .manage(PersistenceService::default())
         .manage(CredentialService::default())

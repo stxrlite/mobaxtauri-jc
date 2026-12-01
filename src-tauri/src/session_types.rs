@@ -52,6 +52,10 @@ pub struct SshConnectRequest {
     /// the app data log directory for the lifetime of the session.
     #[serde(default)]
     pub log_output: bool,
+    /// Open no channels besides the shell (no SFTP, OS detection, or health
+    /// metrics), for servers that ask for Duo on every channel.
+    #[serde(default)]
+    pub single_channel: bool,
     #[serde(default = "default_connection_timeout_secs")]
     pub connection_timeout_secs: u64,
 }
@@ -84,6 +88,7 @@ impl std::fmt::Debug for SshConnectRequest {
             .field("jump_session_id", &self.jump_session_id)
             .field("startup_command", &self.startup_command)
             .field("log_output", &self.log_output)
+            .field("single_channel", &self.single_channel)
             .field("connection_timeout_secs", &self.connection_timeout_secs)
             .finish()
     }
@@ -215,6 +220,7 @@ mod tests {
             jump_session_id: None,
             startup_command: None,
             log_output: false,
+            single_channel: false,
             connection_timeout_secs: timeout,
         }
     }

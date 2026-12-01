@@ -786,6 +786,12 @@ fn spawn_terminal_output<R: Runtime>(
         // manager is absent under the mock test runtime, which just skips
         // the bookkeeping.
         let activity = app_handle.try_state::<crate::session_manager::SessionManager>();
+        // Early output is scanned for a Duo login banner; a server that runs
+        // Duo inside every session must not get extra channels.
+        let side_channels = app_handle
+            .try_state::<crate::AppState>()
+            .map(|state| state.side_channels.clone());
+        let mut banner_scan = String::new();
         // A chunk boundary can split a multi-byte UTF-8 character; the
         // incomplete tail is carried into the next batch instead of being
         // decoded as U+FFFD replacement characters.
@@ -805,6 +811,21 @@ fn spawn_terminal_output<R: Runtime>(
             let complete_len = complete_utf8_len(&batch);
             let payload = String::from_utf8_lossy(&batch[..complete_len]).into_owned();
             pending = batch.split_off(complete_len);
+            if let Some(policy) = side_channels.as_ref() {
+                if banner_scan.len() < crate::side_channels::BANNER_SCAN_BYTES {
+                    banner_scan.push_str(&payload);
+                    if crate::side_channels::shows_duo_login(&banner_scan) {
+                        banner_scan = " ".repeat(crate::side_channels::BANNER_SCAN_BYTES);
+                        if policy.mark_single_channel(&session_id) {
+                            log::info!("Duo runs inside {session_id}; keeping to its shell");
+                            let _ = app_handle.emit(
+                                crate::side_channels::SINGLE_CHANNEL_EVENT,
+                                session_id.clone(),
+                            );
+                        }
+                    }
+                }
+            }
             if let Some(writer) = log_writer.as_mut() {
                 // The decoded payload keeps the log valid UTF-8 even when a
                 // multi-byte character is split; the carried tail is logged

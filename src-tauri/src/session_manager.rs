@@ -9,7 +9,7 @@ use std::{
         Arc,
     },
 };
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
@@ -274,6 +274,14 @@ fn spawn_health_monitor(
                         Some(crate::session_types::SshDisconnectReason::IdleTimeout),
                     );
                     return;
+                }
+            }
+
+            // Health metrics need their own channel; sessions that keep to
+            // their shell (Duo on every channel) skip them.
+            if let Some(state) = app_handle.try_state::<crate::AppState>() {
+                if !state.side_channels.allows_extra_channels(&session_id).await {
+                    continue;
                 }
             }
 
