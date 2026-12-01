@@ -294,7 +294,10 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
   const [showBellFlash, setShowBellFlash] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
-  const RECORDING_PILL_KEY = 'mobaxtauri-recording-pill-pos';
+  // The pill is anchored to the pane's top-right corner (x is the distance
+  // from the right edge) so it stays clear of the start of terminal lines.
+  // A new key ignores positions saved when it was anchored to the left.
+  const RECORDING_PILL_KEY = 'mobaxtauri-recording-pill-pos-right';
   const [pillPos, setPillPos] = useState<{ x: number; y: number }>(() => {
     try {
       const raw = localStorage.getItem(RECORDING_PILL_KEY);
@@ -400,7 +403,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       if (!wasDragRef.current && Math.abs(offsetX) + Math.abs(offsetY) <= 3) return;
       wasDragRef.current = true;
       const nextX = Math.min(
-        Math.max(start.pillX + offsetX, 0),
+        Math.max(start.pillX - offsetX, 0),
         start.boundWidth - start.pillWidth,
       );
       const nextY = Math.min(
@@ -1302,7 +1305,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       <div className={cx(styles.bellFlash, showBellFlash && styles.bellFlashOn)} aria-hidden />
       <div
         className={cx(styles.recorder, isRecording && styles.recorderActive)}
-        style={{ top: pillPos.y, left: pillPos.x }}
+        style={{ top: pillPos.y, right: pillPos.x }}
         onPointerDown={handlePillPointerDown}
       >
         <IconButton

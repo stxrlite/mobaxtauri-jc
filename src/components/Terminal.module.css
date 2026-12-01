@@ -134,7 +134,8 @@
   opacity: 1;
 }
 
-/* Draggable recording control; quiet until hovered or recording. */
+/* Draggable recording control, top-right. Hidden until the pane is hovered,
+   always shown while recording or focused. */
 .recorder {
   position: absolute;
   z-index: 30;
@@ -145,10 +146,14 @@
   border: var(--border);
   border-radius: var(--radius-full);
   background: var(--color-bg-overlay);
-  opacity: 0.6;
+  opacity: 0;
   cursor: grab;
   user-select: none;
   transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.instance:hover .recorder {
+  opacity: 0.7;
 }
 
 .recorder:hover,
