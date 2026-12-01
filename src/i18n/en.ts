@@ -125,7 +125,7 @@ export const en = {
   'sftp.noMatches': 'No files match “{query}”.',
   'sshKeys.generated': 'Generated SSH key',
   'sshKeys.generateFailed': 'Failed to generate the SSH key',
-  'editor.title': 'Edit File: {name}',
+  'editor.title': 'Edit file: {name}',
   'editor.changed':
     'The file changed on the server since it was loaded. Overwriting replaces the server copy with your edits.',
   'editor.overwriteAnyway': 'Overwrite anyway',
@@ -136,6 +136,7 @@ export const en = {
   'editor.modified': 'Modified',
   'editor.saved': 'Saved',
   'editor.save': 'Save',
+  'editor.plainText': 'Plain text',
   'health.clickDetails': 'Click to show detailed health values',
   'health.stale': 'Health data is stale',
   'health.live': 'Live health data',

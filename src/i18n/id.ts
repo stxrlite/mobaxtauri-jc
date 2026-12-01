@@ -122,7 +122,7 @@ export const id: Record<TranslationKey, string> = {
   'sftp.noMatches': 'Tidak ada berkas yang cocok dengan “{query}”.',
   'sshKeys.generated': 'Kunci SSH dibuat',
   'sshKeys.generateFailed': 'Gagal membuat kunci SSH',
-  'editor.title': 'Edit Berkas: {name}',
+  'editor.title': 'Edit berkas: {name}',
   'editor.changed':
     'Berkas berubah di server sejak dimuat. Menimpa akan mengganti salinan server dengan editan Anda.',
   'editor.overwriteAnyway': 'Tetap timpa',
@@ -133,6 +133,7 @@ export const id: Record<TranslationKey, string> = {
   'editor.modified': 'Diubah',
   'editor.saved': 'Tersimpan',
   'editor.save': 'Simpan',
+  'editor.plainText': 'Teks biasa',
   'health.clickDetails': 'Klik untuk melihat nilai kesehatan detail',
   'health.stale': 'Data kesehatan sudah usang',
   'health.live': 'Data kesehatan langsung',
