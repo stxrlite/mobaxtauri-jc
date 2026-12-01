@@ -3,6 +3,8 @@ mod credentials;
 pub mod diagnostics;
 mod health;
 pub mod known_hosts;
+#[cfg(any(target_os = "linux", test))]
+mod linux_graphics;
 pub mod local_fs;
 mod persistence;
 pub mod port_forward;
@@ -1588,6 +1590,9 @@ fn quit_app(app_handle: AppHandle) {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    linux_graphics::apply();
+
     tauri::Builder::default()
         .manage(AppState {
             ssh_sessions: SessionManager::default(),
