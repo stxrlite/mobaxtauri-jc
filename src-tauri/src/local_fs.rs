@@ -5,7 +5,7 @@
 //! removes the link itself rather than following it.
 
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -68,8 +68,37 @@ fn require_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Resolve `.` and `..` without touching the filesystem, like a logical
+/// `cd`. Typed local pane paths are listed in this form so the listing and
+/// every entry path handed back to the frontend (and from there into
+/// transfer destinations) is free of parent hops.
+pub fn normalize_lexically(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match normalized.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    normalized.pop();
+                }
+                // `..` at the root stays at the root.
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                // A relative path keeps the parent hops it cannot resolve.
+                _ => normalized.push(".."),
+            },
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    if normalized.as_os_str().is_empty() && !path.as_os_str().is_empty() {
+        normalized.push(".");
+    }
+    normalized
+}
+
 pub async fn list_dir(path: &Path) -> Result<LocalListing, String> {
     require_path(path)?;
+    let path = normalize_lexically(path);
+    let path = path.as_path();
     let mut entries = Vec::new();
     let mut reader = tokio::fs::read_dir(path)
         .await
@@ -198,7 +227,10 @@ pub async fn remove_many(requests: Vec<LocalRemoveRequest>) -> LocalRemoveManyRe
 
 #[cfg(test)]
 mod tests {
-    use super::{create_dir, list_dir, remove, remove_many, rename, LocalRemoveRequest};
+    use super::{
+        create_dir, list_dir, normalize_lexically, remove, remove_many, rename, LocalRemoveRequest,
+    };
+    use std::path::Path;
 
     fn temp_root(name: &str) -> std::path::PathBuf {
         let unique = std::time::SystemTime::now()
@@ -237,6 +269,38 @@ mod tests {
             root.parent()
                 .map(|path| path.to_string_lossy().into_owned())
         );
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn normalizes_parent_and_current_components() {
+        assert_eq!(
+            normalize_lexically(Path::new("/home/user/Downloads/../Documents/./notes")),
+            Path::new("/home/user/Documents/notes")
+        );
+        assert_eq!(normalize_lexically(Path::new("/../..")), Path::new("/"));
+        assert_eq!(
+            normalize_lexically(Path::new("../a/../b")),
+            Path::new("../b")
+        );
+        assert_eq!(normalize_lexically(Path::new("./")), Path::new("."));
+    }
+
+    #[tokio::test]
+    async fn lists_typed_paths_without_parent_hops() {
+        let root = temp_root("normalize");
+        std::fs::create_dir(root.join("folder")).expect("create folder");
+        std::fs::write(root.join("file.txt"), b"data").expect("write file");
+
+        let listing = list_dir(&root.join("folder").join(".."))
+            .await
+            .expect("listing succeeds");
+        assert_eq!(listing.path, root.to_string_lossy());
+        assert!(listing
+            .entries
+            .iter()
+            .all(|entry| Path::new(&entry.path).parent() == Some(root.as_path())));
 
         let _ = std::fs::remove_dir_all(root);
     }
