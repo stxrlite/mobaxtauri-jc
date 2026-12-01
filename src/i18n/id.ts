@@ -543,7 +543,7 @@ export const id: Record<TranslationKey, string> = {
     'Hubungkan sesi jump host terlebih dahulu; host ini kemudian dicapai melaluinya.',
   'session.useAgent': 'Gunakan Agen SSH',
   'session.agentHelper':
-    'Autentikasi memakai kunci dari agen SSH Anda (layanan OpenSSH Agent Windows atau Pageant; SSH_AUTH_SOCK di Linux/macOS). Kelola kunci dengan ssh-add atau di Pageant — kunci tidak pernah meninggalkan agen.',
+    'Autentikasi memakai kunci dari agen SSH Anda (layanan OpenSSH Agent Windows atau Pageant; SSH_AUTH_SOCK di Linux/macOS). Kelola kunci dengan ssh-add atau di Pageant. Kunci tidak pernah meninggalkan agen.',
   'session.useKey': 'Gunakan Kunci Privat SSH',
   'session.keyPath': 'Path Kunci Privat',
   'session.browse': 'Jelajahi',
@@ -557,7 +557,7 @@ export const id: Record<TranslationKey, string> = {
   'session.startupPlaceholder': 'tmux attach || tmux new',
   'session.logOutput': 'Catat output sesi ke file teks biasa',
   'session.logOutputHelper':
-    'Merekam semua yang dicetak sesi — termasuk yang Anda ketik — ke folder log data aplikasi. Data sensitif bisa masuk ke log.',
+    'Merekam semua yang dicetak sesi, termasuk yang Anda ketik, ke folder log data aplikasi. Data sensitif bisa masuk ke log.',
 
   'sftp.eta': 'Sisa {eta}',
   'sftp.downloadSelected': 'Unduh {count} item',

@@ -2,7 +2,7 @@
  * English source dictionary.
  *
  * Keys are flat dotted paths. Interpolation uses `{name}` placeholders.
- * Every other locale must define the same key set — the i18n tests fail
+ * Every other locale must define the same key set; the i18n tests fail
  * when a locale drifts from this file. To add a locale: copy this file,
  * translate the values, register it in `index.ts`, and add it to
  * `LOCALES`.
@@ -546,7 +546,7 @@ export const en = {
     'Connect the jump host session first; this host is then reached through it.',
   'session.useAgent': 'Use SSH Agent',
   'session.agentHelper':
-    'Authentication uses the keys offered by your SSH agent (Windows OpenSSH agent service or Pageant; SSH_AUTH_SOCK on Linux/macOS). Manage keys with ssh-add or in Pageant — they never leave the agent.',
+    'Authentication uses the keys offered by your SSH agent (Windows OpenSSH agent service or Pageant; SSH_AUTH_SOCK on Linux/macOS). Manage keys with ssh-add or in Pageant. They never leave the agent.',
   'session.useKey': 'Use SSH Private Key',
   'session.keyPath': 'Private Key Path',
   'session.browse': 'Browse',
@@ -560,7 +560,7 @@ export const en = {
   'session.startupPlaceholder': 'tmux attach || tmux new',
   'session.logOutput': 'Log session output to a plain-text file',
   'session.logOutputHelper':
-    'Records everything the session prints — including anything you type — to the app data logs folder. Sensitive data can end up in the log.',
+    'Records everything the session prints, including anything you type, to the app data logs folder. Sensitive data can end up in the log.',
 
   'sftp.eta': 'ETA {eta}',
   'sftp.downloadSelected': 'Download {count} items',
