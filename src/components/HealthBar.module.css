@@ -1,0 +1,124 @@
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  height: var(--statusbar-height);
+  border-top: var(--border);
+  background: var(--color-bg-surface);
+}
+
+.toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.toggle:hover {
+  background: var(--color-bg-hover);
+}
+
+.toggle:focus-visible {
+  outline-offset: calc(var(--border-width) * -1);
+}
+
+.metric {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1-5);
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.stale {
+  opacity: 0.55;
+}
+
+.label {
+  color: var(--color-text-subtle);
+  font-weight: 600;
+}
+
+.meter {
+  position: relative;
+  width: 48px;
+  height: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-active);
+}
+
+.meterFill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-text-subtle);
+}
+
+.value {
+  min-width: 4ch;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.wideValue {
+  min-width: 6ch;
+}
+
+.meterFill.warning,
+.sparkBar.warning {
+  background: var(--color-warning-solid);
+}
+
+.meterFill.danger,
+.sparkBar.danger {
+  background: var(--color-danger-solid);
+}
+
+.value.warning {
+  color: var(--color-warning);
+}
+
+.value.danger {
+  color: var(--color-danger);
+}
+
+.spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: var(--space-0-5);
+  height: var(--icon-sm);
+}
+
+.sparkBar {
+  width: var(--border-width);
+  height: 100%;
+  background: var(--color-text-subtle);
+  transform-origin: bottom;
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+
+.staleLabel {
+  flex-shrink: 0;
+  color: var(--color-warning);
+}
+
+.details {
+  display: inline-flex;
+  gap: var(--space-4);
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
