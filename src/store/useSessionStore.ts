@@ -12,6 +12,7 @@ import {
   type WorkspacePaneLayout,
 } from '../utils/workspacePanes';
 import type { SshHealthSnapshot } from '../types/ssh';
+import { placeSession } from '../utils/sessionOrder';
 
 export type SessionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
@@ -185,6 +186,8 @@ interface SessionState {
   deleteFolder: (id: string) => void;
   toggleFolderCollapse: (id: string) => void;
   moveSessionToFolder: (sessionId: string, folderId: string | null) => void;
+  /** Moves a session into a folder (null for none), before `beforeId` or last. */
+  placeSession: (sessionId: string, folderId: string | null, beforeId: string | null) => void;
 
   // Persistence
   loadSessions: () => Promise<void>;
@@ -488,10 +491,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     get().scheduleSave();
   },
 
-  moveSessionToFolder: (sessionId, folderId) => {
-    set((state) => ({
-      sessions: state.sessions.map((s) => (s.id === sessionId ? { ...s, folderId } : s)),
-    }));
+  moveSessionToFolder: (sessionId, folderId) => get().placeSession(sessionId, folderId, null),
+
+  placeSession: (sessionId, folderId, beforeId) => {
+    const current = get().sessions;
+    const next = placeSession(current, sessionId, folderId, beforeId);
+    if (next === current) return;
+    set({ sessions: next });
     get().scheduleSave();
   },
 
