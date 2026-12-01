@@ -205,6 +205,9 @@ export const en = {
   'terminal.passphraseRejected': 'The key passphrase was rejected. Try again or Ctrl+C to cancel.',
   'terminal.networkUnavailable': 'Network unavailable. Waiting to reconnect…',
   'terminal.networkRestored': 'Network restored. Reconnecting…',
+  'terminal.singleChannelTitle': "Duo runs inside this server's sessions",
+  'terminal.singleChannelDetail':
+    'This session now uses only its terminal, so Duo asks once per login. SFTP, health metrics, and OS detection are off for it; change this in the session settings.',
   'terminal.session': 'Session',
   'terminal.localTerminal': 'Local Terminal',
   'terminal.cancelled': 'Cancelled.',
@@ -656,6 +659,9 @@ export const en = {
   'session.logOutput': 'Log session output to a plain-text file',
   'session.logOutputHelper':
     'Records everything the session prints, including anything you type, to the app data logs folder. Sensitive data can end up in the log.',
+  'session.singleChannel': 'Use only the terminal channel',
+  'session.singleChannelHelper':
+    'For servers that ask for Duo on every connection channel (login_duo). Skips SFTP, health metrics, and OS detection so you approve Duo once. Turned on automatically when a Duo login is detected.',
 
   'sftp.eta': 'ETA {eta}',
   'sftp.downloadSelected': 'Download {count} items',

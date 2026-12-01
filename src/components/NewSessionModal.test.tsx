@@ -60,6 +60,24 @@ describe('NewSessionModal', () => {
     );
   });
 
+  it('saves the terminal-only setting for servers with Duo on every channel', async () => {
+    const onClose = vi.fn();
+    render(<NewSessionModal isOpen onClose={onClose} />);
+    fireEvent.change(screen.getByLabelText(/Remote host/), {
+      target: { value: 'duo.example.test' },
+    });
+    fireEvent.change(screen.getByLabelText(/Username/), { target: { value: 'admin' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'SSH agent' }));
+
+    const toggle = screen.getByRole('switch', { name: /Use only the terminal channel/ });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(addSession).toHaveBeenCalledWith(expect.objectContaining({ singleChannel: true }));
+  });
+
   it('loads an edited session with its private key selected', () => {
     // The form loads its source when the dialog opens, as it does in the app.
     const { rerender } = render(

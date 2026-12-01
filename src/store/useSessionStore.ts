@@ -35,6 +35,8 @@ export interface Session {
   startupCommand?: string;
   /** Opt-in plain-text session logging for this session's output. */
   logOutput?: boolean;
+  /** Keep to the shell channel: no SFTP, health metrics, or OS detection. */
+  singleChannel?: boolean;
   status: SessionStatus;
   error?: string;
   lastActivity?: number;

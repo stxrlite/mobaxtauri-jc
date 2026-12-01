@@ -14,6 +14,7 @@ import { useSessionStore, Session, SessionStatus } from '../store/useSessionStor
 import {
   getSshConnectionTimeoutSeconds,
   SSH_AUTH_PROMPT_EVENT,
+  SSH_SINGLE_CHANNEL_EVENT,
   SSH_HOST_KEY_EVENT,
   SSH_SESSION_STATE_EVENT,
   type SshAuthPromptEvent,
@@ -570,6 +571,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
             jumpSessionId: jumpInstance?.id ?? session.jumpSessionId ?? null,
             startupCommand: session.startupCommand ?? null,
             logOutput: session.logOutput ?? false,
+            singleChannel: session.singleChannel ?? false,
             useSavedCredential: Boolean(session.savePassword && !password && !session.password),
             connectionTimeoutSecs: getSshConnectionTimeoutSeconds(),
           } satisfies SshConnectRequest,
@@ -940,7 +942,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
 
     // ── SSH data listener (from backend) ───────────────────
     const setupListeners = async () => {
-      const [unData, unState, unHostKey, unAuthPrompt] = await Promise.all([
+      const [unData, unState, unHostKey, unAuthPrompt, unSingleChannel] = await Promise.all([
         listen<string>(`ssh-data-${sessionId}`, (event) => {
           queueOutput(event.payload);
           const now = Date.now();
@@ -975,12 +977,30 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
           setAuthWaiting(null);
           setAuthPrompt(event.payload);
         }),
+        // The server runs Duo inside every session: remember to keep this
+        // saved session to its shell, so later logins ask for Duo once.
+        listen<string>(SSH_SINGLE_CHANNEL_EVENT, (event) => {
+          if (event.payload !== sessionId) return;
+          const current = getSession();
+          const savedId = current?.configId ?? current?.id;
+          if (!savedId || current?.ephemeral) return;
+          const saved = useSessionStore.getState().sessions.find((entry) => entry.id === savedId);
+          if (saved?.singleChannel) return;
+          useSessionStore.getState().updateSession(savedId, { singleChannel: true });
+          toaster.create({
+            title: t('terminal.singleChannelTitle'),
+            description: t('terminal.singleChannelDetail'),
+            type: 'info',
+            duration: 8000,
+          });
+        }),
       ]);
       unlistenDataRef.current = () => {
         unData();
         unState();
         unHostKey();
         unAuthPrompt();
+        unSingleChannel();
       };
       if (disposed) unlistenDataRef.current();
     };

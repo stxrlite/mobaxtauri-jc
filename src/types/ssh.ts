@@ -30,6 +30,8 @@ export interface SshConnectRequest {
   startupCommand?: string | null;
   /** Opt-in plain-text session logging to the app data log directory. */
   logOutput?: boolean;
+  /** Open no channels besides the shell (servers with Duo on every channel). */
+  singleChannel?: boolean;
   connectionTimeoutSecs: number;
 }
 
@@ -65,6 +67,10 @@ export const SSH_HEALTH_EVENT = 'ssh-health';
 
 export const SSH_HOST_KEY_EVENT = 'ssh-host-key';
 export const SSH_AUTH_PROMPT_EVENT = 'ssh-auth-prompt';
+
+/** Emitted with a session id when its server runs Duo inside the session,
+ * so the session keeps to its shell (mirrors Rust `SINGLE_CHANNEL_EVENT`). */
+export const SSH_SINGLE_CHANNEL_EVENT = 'ssh-single-channel';
 
 /** One keyboard-interactive prompt field (mirrors Rust auth_prompts). */
 export interface SshAuthPromptField {

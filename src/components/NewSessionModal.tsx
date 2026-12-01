@@ -88,6 +88,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
   const [jumpSessionId, setJumpSessionId] = useState<string | null>(null);
   const [startupCommand, setStartupCommand] = useState('');
   const [logOutput, setLogOutput] = useState(false);
+  const [singleChannel, setSingleChannel] = useState(false);
   const [port, setPort] = useState(() => {
     const saved = localStorage.getItem('ssh-default-port');
     return saved ? parseInt(saved, 10) : 22;
@@ -135,6 +136,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
         setPrivateKeyPath(source.privateKeyPath || '');
         setStartupCommand(source.startupCommand || '');
         setLogOutput(source.logOutput ?? false);
+        setSingleChannel(source.singleChannel ?? false);
         setSavePassword(duplicateSource ? false : (source.savePassword ?? true));
         setPassword('');
       } else {
@@ -152,6 +154,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
         setPrivateKeyPath('');
         setStartupCommand('');
         setLogOutput(false);
+        setSingleChannel(false);
         setSavePassword(true);
       }
     }
@@ -204,6 +207,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
         privateKeyPath: !useAgent && usePrivateKey && privateKeyPath ? privateKeyPath : undefined,
         startupCommand: startupCommand.trim() || undefined,
         logOutput,
+        singleChannel,
         savePassword: shouldSavePassword,
       });
       setIsConnecting(false);
@@ -251,6 +255,7 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
       privateKeyPath: !useAgent && usePrivateKey && privateKeyPath ? privateKeyPath : undefined,
       startupCommand: startupCommand.trim() || undefined,
       logOutput,
+      singleChannel,
       savePassword: shouldSavePassword,
       // Memory-only when the user declined vault saving (persisted stores
       // strip the password field); lets the terminal's own connect use it.
@@ -512,6 +517,12 @@ const NewSessionModal: React.FC<NewSessionModalProps> = ({
               onCheckedChange={setLogOutput}
               label={t('session.logOutput')}
               description={t('session.logOutputHelper')}
+            />
+            <Switch
+              checked={singleChannel}
+              onCheckedChange={setSingleChannel}
+              label={t('session.singleChannel')}
+              description={t('session.singleChannelHelper')}
             />
           </FormSection>
         </form>

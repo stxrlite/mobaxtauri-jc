@@ -203,6 +203,9 @@ export const id: Record<TranslationKey, string> = {
   'terminal.passphraseRejected': 'Frasa sandi kunci ditolak. Coba lagi atau Ctrl+C untuk batal.',
   'terminal.networkUnavailable': 'Jaringan tidak tersedia. Menunggu untuk menghubungkan ulang…',
   'terminal.networkRestored': 'Jaringan pulih. Menghubungkan ulang…',
+  'terminal.singleChannelTitle': 'Duo berjalan di dalam sesi server ini',
+  'terminal.singleChannelDetail':
+    'Sesi ini kini hanya memakai terminalnya, jadi Duo cukup meminta sekali per login. SFTP, metrik kesehatan, dan deteksi OS dimatikan untuk sesi ini; ubah di pengaturan sesi.',
   'terminal.session': 'Sesi',
   'terminal.localTerminal': 'Terminal Lokal',
   'terminal.cancelled': 'Dibatalkan.',
@@ -653,6 +656,9 @@ export const id: Record<TranslationKey, string> = {
   'session.logOutput': 'Catat output sesi ke file teks biasa',
   'session.logOutputHelper':
     'Merekam semua yang dicetak sesi, termasuk yang Anda ketik, ke folder log data aplikasi. Data sensitif bisa masuk ke log.',
+  'session.singleChannel': 'Gunakan hanya kanal terminal',
+  'session.singleChannelHelper':
+    'Untuk server yang meminta Duo di setiap kanal koneksi (login_duo). Melewati SFTP, metrik kesehatan, dan deteksi OS agar Anda cukup menyetujui Duo sekali. Aktif otomatis saat login Duo terdeteksi.',
 
   'sftp.eta': 'Sisa {eta}',
   'sftp.downloadSelected': 'Unduh {count} item',
