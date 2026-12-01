@@ -7,6 +7,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
+import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { canConnectDirectly } from '../utils/connectEligibility';
 import { connectedBroadcastTargets } from '../utils/broadcastInput';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
@@ -30,6 +31,7 @@ import { useTranslation } from '../store/useLocaleStore';
 import { resolveTerminalTheme, toXtermTheme } from '../utils/terminalAppearance';
 import { attachCursorTrail, type CursorTrail } from '../utils/cursorTrail';
 import { createInputCoalescer } from '../utils/inputCoalescer';
+import { isMacPlatform, terminalClipboardAction } from '../utils/terminalClipboard';
 import { resetDuoSftpNotice } from '../utils/duoSftpNotice';
 import { loadReconnectSettings, reconnectDelayMs } from '../utils/reconnectPolicy';
 import type { WorkspacePaneLayout } from '../utils/workspacePanes';
@@ -820,8 +822,37 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       }
     });
 
-    // Ctrl+F handler
+    const copySelection = async () => {
+      const text = term.getSelection();
+      if (!text) return;
+      try {
+        await writeText(text);
+        // Clearing the selection lets the next Ctrl+C interrupt again.
+        term.clearSelection();
+      } catch (err) {
+        console.error('Failed to copy terminal selection:', err);
+      }
+    };
+    const pasteClipboard = async () => {
+      try {
+        const text = await readText();
+        if (text) term.paste(text);
+      } catch (err) {
+        console.error('Failed to paste into the terminal:', err);
+      }
+    };
+    const isMac = isMacPlatform();
+
+    // Keyboard copy and paste, then Ctrl+F search.
     term.attachCustomKeyEventHandler((e) => {
+      const clipboard = terminalClipboardAction(e, term.hasSelection(), isMac);
+      if (clipboard) {
+        if (e.type === 'keydown') {
+          e.preventDefault();
+          void (clipboard === 'copy' ? copySelection() : pasteClipboard());
+        }
+        return false;
+      }
       if (e.ctrlKey && e.key === 'f') {
         if (e.type === 'keydown') {
           setShowSearch(true);
