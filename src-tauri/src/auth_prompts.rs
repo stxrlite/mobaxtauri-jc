@@ -6,7 +6,7 @@
 //! `ssh_auth_cancel`. Responses are never logged or persisted.
 //!
 //! While a session is in its interactive phase (waiting on the user, or on
-//! the server after a response, such as a push approval) the
+//! the server after a response, such as a Duo push awaiting approval) the
 //! service marks it interactive so the connection timeout pauses, and
 //! `ssh_auth_cancel` can abort the wait.
 
@@ -32,6 +32,35 @@ pub struct SshAuthPromptField {
     pub echo: bool,
 }
 
+/// A second factor offered by a Duo challenge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DuoFactorKind {
+    Push,
+    Phone,
+    Sms,
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuoFactor {
+    /// What to answer to choose this factor, e.g. `"1"`.
+    pub option: String,
+    pub kind: DuoFactorKind,
+    /// The server's description, e.g. `Duo Push to XXX-XXX-1234`.
+    pub label: String,
+}
+
+/// A recognized Duo Unix (`pam_duo` / `login_duo`) challenge.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuoChallenge {
+    pub factors: Vec<DuoFactor>,
+    /// Whether the prompt also accepts a typed passcode.
+    pub accepts_passcode: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshAuthPromptEvent {
@@ -39,6 +68,61 @@ pub struct SshAuthPromptEvent {
     pub name: String,
     pub instructions: String,
     pub prompts: Vec<SshAuthPromptField>,
+    /// Set when the round is a Duo challenge, so the UI can offer factors.
+    pub duo: Option<DuoChallenge>,
+}
+
+/// Recognizes a Duo challenge: a single prompt asking for a passcode or an
+/// option, in a round whose text mentions Duo. Factors are the numbered
+/// lines (`1. Duo Push to ...`) in the name, instructions, or prompt.
+pub fn detect_duo(
+    name: &str,
+    instructions: &str,
+    prompts: &[SshAuthPromptField],
+) -> Option<DuoChallenge> {
+    let [field] = prompts else {
+        return None;
+    };
+    let prompt = field.prompt.to_lowercase();
+    let accepts_passcode = prompt.contains("passcode");
+    if !accepts_passcode && !prompt.contains("option") {
+        return None;
+    }
+    let text = format!("{name}\n{instructions}\n{}", field.prompt);
+    if !text.to_lowercase().contains("duo") {
+        return None;
+    }
+    Some(DuoChallenge {
+        factors: text.lines().filter_map(parse_duo_factor).collect(),
+        accepts_passcode,
+    })
+}
+
+fn parse_duo_factor(line: &str) -> Option<DuoFactor> {
+    let (number, label) = line.trim().split_once(". ")?;
+    let label = label.trim();
+    if number.is_empty()
+        || number.len() > 2
+        || !number.chars().all(|c| c.is_ascii_digit())
+        || label.is_empty()
+    {
+        return None;
+    }
+    let lower = label.to_lowercase();
+    let kind = if lower.contains("push") {
+        DuoFactorKind::Push
+    } else if lower.contains("phone call") || lower.starts_with("call") {
+        DuoFactorKind::Phone
+    } else if lower.contains("sms") || lower.contains("text message") {
+        DuoFactorKind::Sms
+    } else {
+        DuoFactorKind::Other
+    };
+    Some(DuoFactor {
+        option: number.to_string(),
+        kind,
+        label: label.to_string(),
+    })
 }
 
 #[derive(Clone, Default)]
@@ -150,11 +234,13 @@ impl AuthPromptService {
             );
         }
 
+        let duo = detect_duo(&name, &instructions, &prompts);
         let event = SshAuthPromptEvent {
             session_id: session_id.to_string(),
             name,
             instructions,
             prompts,
+            duo,
         };
         if let Err(error) = app_handle.emit(SSH_AUTH_PROMPT_EVENT, event) {
             self.pending.lock().await.remove(session_id);
@@ -224,8 +310,77 @@ impl AuthPromptService {
 
 #[cfg(test)]
 mod tests {
-    use super::AuthPromptService;
+    use super::{detect_duo, AuthPromptService, DuoFactorKind, SshAuthPromptField};
     use std::time::Duration;
+
+    fn field(prompt: &str, echo: bool) -> Vec<SshAuthPromptField> {
+        vec![SshAuthPromptField {
+            prompt: prompt.to_string(),
+            echo,
+        }]
+    }
+
+    const DUO_INSTRUCTIONS: &str = "Duo two-factor login for jdoe\n\n\
+        Enter a passcode or select one of the following options:\n\n \
+        1. Duo Push to XXX-XXX-1234\n \
+        2. Phone call to XXX-XXX-1234\n \
+        3. SMS passcodes to XXX-XXX-1234 (next code starts with: 2)\n";
+
+    #[test]
+    fn detects_a_duo_challenge_and_its_factors() {
+        let duo = detect_duo(
+            "",
+            DUO_INSTRUCTIONS,
+            &field("Passcode or option (1-3): ", true),
+        )
+        .expect("Duo challenge");
+        assert!(duo.accepts_passcode);
+        let kinds: Vec<_> = duo
+            .factors
+            .iter()
+            .map(|f| (f.option.as_str(), f.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                ("1", DuoFactorKind::Push),
+                ("2", DuoFactorKind::Phone),
+                ("3", DuoFactorKind::Sms)
+            ]
+        );
+        assert_eq!(duo.factors[0].label, "Duo Push to XXX-XXX-1234");
+    }
+
+    #[test]
+    fn detects_factors_listed_inside_the_prompt_text() {
+        let prompt = format!("{DUO_INSTRUCTIONS}\nPasscode or option (1-3): ");
+        let duo = detect_duo("", "", &field(&prompt, true)).expect("Duo challenge");
+        assert_eq!(duo.factors.len(), 3);
+    }
+
+    #[test]
+    fn accepts_a_passcode_only_duo_prompt() {
+        let duo = detect_duo("Duo Security", "", &field("Passcode: ", false)).expect("Duo");
+        assert!(duo.factors.is_empty());
+        assert!(duo.accepts_passcode);
+    }
+
+    #[test]
+    fn ignores_prompts_that_are_not_duo() {
+        assert!(detect_duo("", "", &field("Verification code: ", false)).is_none());
+        assert!(detect_duo("", "1. Read the rules", &field("Password: ", false)).is_none());
+        let two = vec![
+            SshAuthPromptField {
+                prompt: "Duo passcode: ".into(),
+                echo: false,
+            },
+            SshAuthPromptField {
+                prompt: "Password: ".into(),
+                echo: false,
+            },
+        ];
+        assert!(detect_duo("", "", &two).is_none());
+    }
 
     #[test]
     fn interactive_guard_marks_and_clears_the_session() {

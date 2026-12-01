@@ -72,11 +72,30 @@ export interface SshAuthPromptField {
   echo: boolean;
 }
 
+/** Mirrors Rust `auth_prompts::DuoFactorKind`. */
+export type DuoFactorKind = 'push' | 'phone' | 'sms' | 'other';
+
+/** One second factor offered by a Duo challenge. */
+export interface DuoFactor {
+  /** What to answer to choose this factor, e.g. `"1"`. */
+  option: string;
+  kind: DuoFactorKind;
+  label: string;
+}
+
+/** Mirrors Rust `auth_prompts::DuoChallenge`. */
+export interface DuoChallenge {
+  factors: DuoFactor[];
+  acceptsPasscode: boolean;
+}
+
 export interface SshAuthPromptEvent {
   sessionId: string;
   name: string;
   instructions: string;
   prompts: SshAuthPromptField[];
+  /** Set when the backend recognized a Duo challenge. */
+  duo: DuoChallenge | null;
 }
 
 /** One trusted host key (mirrors Rust known_hosts::KnownHost). */

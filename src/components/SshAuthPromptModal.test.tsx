@@ -12,6 +12,7 @@ const prompt: SshAuthPromptEvent = {
     { prompt: 'Verification code', echo: false },
     { prompt: 'Account', echo: true },
   ],
+  duo: null,
 };
 
 describe('SshAuthPromptModal', () => {
