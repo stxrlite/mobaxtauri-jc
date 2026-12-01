@@ -76,6 +76,12 @@
   border-top: var(--border);
 }
 
+/* Animated reveals draw their own dividers so they can collapse to zero. */
+.rows > [data-reveal] {
+  padding: 0;
+  border-top: 0;
+}
+
 .note {
   margin: 0;
   line-height: var(--leading-normal);

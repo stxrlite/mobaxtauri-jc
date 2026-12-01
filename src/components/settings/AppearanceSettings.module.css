@@ -1,0 +1,44 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.blockText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.sliderControl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.slider {
+  width: 220px;
+}
+
+.readout {
+  min-width: var(--space-8);
+  text-align: right;
+}
+
+.reveal {
+  overflow: hidden;
+}
+
+.revealBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.revealBody > * {
+  padding: var(--space-2) 0;
+  border-top: var(--border);
+}
+
+.revealBody > :last-child {
+  padding-bottom: 0;
+}

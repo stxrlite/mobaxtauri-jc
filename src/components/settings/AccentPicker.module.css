@@ -1,0 +1,83 @@
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+}
+
+.swatch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-xs);
+  height: var(--control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.swatch:hover {
+  transform: scale(1.08);
+}
+
+/* Selected: a 2px ring offset from the swatch, never a glow. */
+.selected {
+  outline: var(--border-width) solid var(--color-border-strong);
+  outline-offset: 2px;
+}
+
+.swatch:focus-visible {
+  outline: var(--border-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.presetSwatch {
+  border: var(--border);
+  background: var(--color-bg-inset);
+  color: var(--color-text);
+}
+
+.presetDot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+}
+
+.check {
+  display: inline-flex;
+}
+
+.check svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  stroke-width: 3;
+}
+
+.custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.hex {
+  width: 132px;
+}
+
+.hexDot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-active);
+}

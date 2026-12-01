@@ -86,14 +86,16 @@ export function SettingsCard({
 export function SettingsNote({
   tone = 'subtle',
   role,
+  id,
   children,
 }: {
   tone?: 'subtle' | 'danger' | 'success' | 'warning';
   role?: 'status' | 'alert';
+  id?: string;
   children: ReactNode;
 }) {
   return (
-    <Text as="p" size="sm" tone={tone} role={role} className={styles.note}>
+    <Text as="p" size="sm" tone={tone} role={role} id={id} className={styles.note}>
       {children}
     </Text>
   );

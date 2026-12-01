@@ -1,0 +1,72 @@
+.window {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 30%;
+  padding: var(--space-2) var(--space-1-5);
+  border-right: var(--border-width) solid;
+}
+
+.navLine {
+  height: 4px;
+  border-radius: var(--radius-full);
+}
+
+.navLine:first-child {
+  width: 80%;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2);
+}
+
+.title {
+  width: 60%;
+  height: 6px;
+  border-radius: var(--radius-full);
+}
+
+.line,
+.lineShort {
+  height: 4px;
+  border-radius: var(--radius-full);
+  opacity: 0.8;
+}
+
+.line {
+  width: 85%;
+}
+
+.lineShort {
+  width: 55%;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+}
+
+.button {
+  width: 45%;
+  height: 10px;
+  border-radius: var(--radius-xs);
+}
+
+.accent {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
