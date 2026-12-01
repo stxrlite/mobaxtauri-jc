@@ -231,6 +231,23 @@ pub async fn collect_local_tree(root: &std::path::Path) -> Result<LocalTree, Str
     Ok(LocalTree { files, dirs })
 }
 
+/// Relative path of one remote walk entry. Every name a server returns
+/// must be a single safe path component: the relative paths become local
+/// paths in folder downloads and sync pulls, so a hostile name such as
+/// `../x`, `..\x`, or `a/../..` would otherwise create directories outside
+/// the chosen folder or send the walk back up the remote tree forever.
+fn remote_child_relative(parent_relative: &str, name: &str) -> Result<String, String> {
+    let child_relative = if parent_relative.is_empty() {
+        name.to_string()
+    } else {
+        format!("{parent_relative}/{name}")
+    };
+    if name.contains('/') || !crate::sftp_folder_resume::is_safe_relative_path(&child_relative) {
+        return Err(format!("Server returned an unsafe file name: {name:?}"));
+    }
+    Ok(child_relative)
+}
+
 /// Walk a remote directory recursively, collecting regular files with their
 /// absolute paths, sizes, and every directory including empty ones. Symlinks
 /// and special files are skipped, mirroring the local walker.
@@ -251,12 +268,8 @@ pub async fn collect_remote_tree(
             if name == "." || name == ".." {
                 continue;
             }
+            let child_rel = remote_child_relative(&rel, &name)?;
             let child = join_sftp_path(&dir, &name);
-            let child_rel = if rel.is_empty() {
-                name.clone()
-            } else {
-                format!("{rel}/{name}")
-            };
             let metadata = entry.metadata();
             if metadata.is_dir() {
                 dirs.push(child_rel.clone());
@@ -372,6 +385,23 @@ mod tests {
         assert_eq!(join_sftp_path("", "root_file"), "/root_file");
         // Edge cases
         assert_eq!(join_sftp_path("/home//", "user"), "/home//user"); // We preserve double slashes if provided, or could clean them
+    }
+
+    #[test]
+    fn remote_walk_accepts_plain_names() {
+        assert_eq!(remote_child_relative("", "docs").as_deref(), Ok("docs"));
+        assert_eq!(
+            remote_child_relative("docs/api", "v1..v2.md").as_deref(),
+            Ok("docs/api/v1..v2.md")
+        );
+    }
+
+    #[test]
+    fn remote_walk_rejects_names_that_escape_the_root() {
+        for name in ["../x", "..\\x", "a/../..", "a/b", "/etc", "", "a\0b"] {
+            let error = remote_child_relative("docs", name).expect_err(name);
+            assert!(error.contains("unsafe file name"), "{error}");
+        }
     }
 
     #[test]
