@@ -1,15 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Stack, Input, Button, HStack, Text } from '@chakra-ui/react';
-import {
-  DialogRoot,
-  DialogContent,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
-  DialogTitle,
-  DialogCloseTrigger,
-} from './ui/dialog';
+import React, { useId, useState } from 'react';
 import { useTranslation } from '../store/useLocaleStore';
+import { Button, Dialog, Field, Input } from '../ui';
+import styles from './PromptModal.module.css';
 
 interface PromptField {
   key: string;
@@ -28,15 +20,15 @@ interface PromptModalProps {
 }
 
 /**
- * A native-looking prompt modal that replaces `window.prompt`.
- * Supports one or more labelled text fields and calls `onConfirm` with their values.
+ * A prompt dialog that replaces `window.prompt`. Supports one or more
+ * labelled fields, submits on Enter, and calls `onConfirm` with their values.
  */
 const PromptModal: React.FC<PromptModalProps> = ({ isOpen, title, fields, onConfirm, onClose }) => {
   const { t } = useTranslation();
+  const formId = useId();
   const [values, setValues] = useState<Record<string, string>>({});
-  const firstInputRef = useRef<HTMLInputElement>(null);
 
-  // Reset state during render when opening — the recognized alternative
+  // Reset state during render when opening, the recognized alternative
   // to state-syncing effects.
   const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
   if (prevIsOpen !== isOpen) {
@@ -48,13 +40,6 @@ const PromptModal: React.FC<PromptModalProps> = ({ isOpen, title, fields, onConf
     }
   }
 
-  // Auto-focus the first input once the dialog animates in
-  useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => firstInputRef.current?.focus(), 50);
-    }
-  }, [isOpen]);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const allFilled = fields.every((f) => values[f.key]?.trim());
@@ -64,52 +49,36 @@ const PromptModal: React.FC<PromptModalProps> = ({ isOpen, title, fields, onConf
   };
 
   return (
-    <DialogRoot
+    <Dialog
       open={isOpen}
-      onOpenChange={(e) => !e.open && onClose()}
+      onClose={onClose}
       size="sm"
-      placement="center"
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="primary" type="submit" form={formId}>
+            {t('common.ok')}
+          </Button>
+        </>
+      }
     >
-      <DialogContent bg="bg.panel" borderColor="border.subtle">
-        <DialogHeader>
-          <DialogTitle color="fg.default">{title}</DialogTitle>
-        </DialogHeader>
-        <DialogBody pb={2}>
-          <form id="prompt-form" onSubmit={handleSubmit}>
-            <Stack gap={3}>
-              {fields.map((field, i) => (
-                <Stack key={field.key} gap={1}>
-                  <Text fontSize="12px" fontWeight="500" color="fg.muted">
-                    {field.label}
-                  </Text>
-                  <Input
-                    ref={i === 0 ? firstInputRef : undefined}
-                    type={field.type ?? 'text'}
-                    size="sm"
-                    value={values[field.key] ?? ''}
-                    placeholder={field.placeholder ?? field.label}
-                    onChange={(e) =>
-                      setValues((prev) => ({ ...prev, [field.key]: e.target.value }))
-                    }
-                  />
-                </Stack>
-              ))}
-            </Stack>
-          </form>
-        </DialogBody>
-        <DialogFooter>
-          <HStack gap={2}>
-            <Button size="sm" variant="ghost" onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button size="sm" colorPalette="blue" type="submit" form="prompt-form">
-              {t('common.ok')}
-            </Button>
-          </HStack>
-        </DialogFooter>
-        <DialogCloseTrigger />
-      </DialogContent>
-    </DialogRoot>
+      <form id={formId} className={styles.form} onSubmit={handleSubmit}>
+        {fields.map((field, index) => (
+          <Field key={field.key} label={field.label}>
+            <Input
+              type={field.type ?? 'text'}
+              data-autofocus={index === 0 ? true : undefined}
+              value={values[field.key] ?? ''}
+              placeholder={field.placeholder ?? field.label}
+              onChange={(e) => setValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+            />
+          </Field>
+        ))}
+      </form>
+    </Dialog>
   );
 };
 
