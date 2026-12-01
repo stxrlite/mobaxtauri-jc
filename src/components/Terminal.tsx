@@ -21,7 +21,7 @@ import {
   type SshSessionStateEvent,
 } from '../types/ssh';
 import HostKeyModal from './HostKeyModal';
-import SshAuthPromptModal from './SshAuthPromptModal';
+import SshAuthPromptModal, { type AuthWaitKind } from './SshAuthPromptModal';
 import { Box, HStack, Input, IconButton, Icon, Text } from '@chakra-ui/react';
 import { useColorMode } from './ui/color-mode';
 import { useTerminalAppearanceStore } from '../store/useTerminalAppearanceStore';
@@ -152,6 +152,11 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
   const [searchText, setSearchText] = useState('');
   const [hostKeyPrompt, setHostKeyPrompt] = useState<SshHostKeyEvent | null>(null);
   const [authPrompt, setAuthPrompt] = useState<SshAuthPromptEvent | null>(null);
+  // A Duo factor was answered and the server is still confirming it.
+  const [authWaiting, setAuthWaiting] = useState<AuthWaitKind | null>(null);
+  const sessionStatus = useSessionStore(
+    (state) => state.sessions.find((entry) => entry.id === sessionId)?.status,
+  );
   const [showBellFlash, setShowBellFlash] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
@@ -364,6 +369,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
 
       try {
         updateStatus('connecting');
+        setAuthWaiting(null);
         term.writeln(
           `\r\n\x1b[38;5;81m�-? Connecting to ${user}@${host}:${session.port || 22}...\x1b[0m`,
         );
@@ -799,6 +805,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
         }),
         listen<SshAuthPromptEvent>(SSH_AUTH_PROMPT_EVENT, (event) => {
           if (event.payload.sessionId !== sessionId) return;
+          setAuthWaiting(null);
           setAuthPrompt(event.payload);
         }),
       ]);
@@ -1090,9 +1097,10 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     fitRef.current?.fit();
   }, [colorMode, themes, selectedThemeId, fontPreferences]);
 
-  const submitAuthPrompt = (responses: string[]) => {
+  const submitAuthPrompt = (responses: string[], waitFor?: AuthWaitKind) => {
     const prompt = authPrompt;
     setAuthPrompt(null);
+    setAuthWaiting(waitFor ?? null);
     if (!prompt) return;
     void invoke('ssh_auth_respond', { sessionId, responses }).catch((error) => {
       xtermRef.current?.writeln(`\r\n\x1b[31mAuthentication prompt failed: ${error}\x1b[0m`);
@@ -1101,6 +1109,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
 
   const cancelAuthPrompt = () => {
     setAuthPrompt(null);
+    setAuthWaiting(null);
     void invoke('ssh_auth_cancel', { sessionId }).catch(() => {});
   };
 
@@ -1249,6 +1258,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       )}
       <SshAuthPromptModal
         prompt={authPrompt}
+        waitingFor={sessionStatus === 'connecting' ? authWaiting : null}
         onSubmit={submitAuthPrompt}
         onCancel={cancelAuthPrompt}
       />
