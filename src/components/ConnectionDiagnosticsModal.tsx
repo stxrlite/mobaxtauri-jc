@@ -1,20 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { Button, HStack, Spinner, Stack, Text } from '@chakra-ui/react';
+import { motion } from 'motion/react';
+import {
+  LuCopy,
+  LuDownload,
+  LuFingerprint,
+  LuKeyRound,
+  LuServer,
+  LuTerminal,
+  LuTimer,
+} from 'react-icons/lu';
 import { invoke } from '@tauri-apps/api/core';
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
-import {
-  DialogRoot,
-  DialogContent,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
-  DialogTitle,
-} from './ui/dialog';
-import type { ConnectionDiagnostics } from '../types/diagnostics';
+import type { TranslationKey } from '../i18n/en';
+import type { ConnectionDiagnostics, ConnectTimings } from '../types/diagnostics';
 import { formatConnectionDiagnostics } from '../utils/diagnosticsReport';
 import { useTranslation } from '../store/useLocaleStore';
-import { toaster } from './ui/toaster';
+import {
+  Badge,
+  BentoCard,
+  BentoGrid,
+  Button,
+  Dialog,
+  Row,
+  Spinner,
+  StatusDot,
+  Text,
+  staggerOnMount,
+  staggerVariants,
+  toaster,
+} from '../ui';
+import styles from './ConnectionDiagnosticsModal.module.css';
 
 interface ConnectionDiagnosticsModalProps {
   isOpen: boolean;
@@ -22,6 +38,11 @@ interface ConnectionDiagnosticsModalProps {
   sessionName: string;
   onClose: () => void;
 }
+
+/** Placeholder for values the report does not have. */
+const EMPTY = '-';
+
+const orEmpty = (value: string | null | undefined): string => (value ? value : EMPTY);
 
 const ConnectionDiagnosticsModal: React.FC<ConnectionDiagnosticsModalProps> = ({
   isOpen,
@@ -97,87 +118,171 @@ const ConnectionDiagnosticsModal: React.FC<ConnectionDiagnosticsModalProps> = ({
     }
   };
 
-  const rows: { label: string; value: string | number | null | undefined }[] = report
-    ? [
-        { label: t('diagnostics.target'), value: `${report.user}@${report.host}:${report.port}` },
-        {
-          label: t('diagnostics.connectedAt'),
-          value: new Date(report.connectedAt * 1000).toLocaleString(),
-        },
-        { label: t('diagnostics.proxyJump'), value: report.jumpSessionId ?? '?' },
-        { label: t('diagnostics.tcp'), value: `${report.timings.tcpMs} ms` },
-        { label: t('diagnostics.auth'), value: `${report.timings.authMs} ms` },
-        { label: t('diagnostics.shell'), value: `${report.timings.shellMs} ms` },
-        { label: t('diagnostics.sftp'), value: `${report.timings.sftpMs} ms` },
-        { label: t('diagnostics.total'), value: `${report.timings.totalMs} ms` },
-        { label: t('diagnostics.authAttempted'), value: report.authAttempted.join(', ') },
-        { label: t('diagnostics.authUsed'), value: report.authUsed ?? '?' },
-        { label: t('diagnostics.serverBanner'), value: report.serverBanner || '?' },
-        { label: t('diagnostics.hostKeyType'), value: report.hostKeyType ?? '?' },
-        { label: t('diagnostics.fingerprint'), value: report.hostKeyFingerprint ?? '?' },
-        { label: t('diagnostics.sftpHome'), value: report.sftpHome ?? '?' },
-      ]
-    : [];
-
   return (
-    <DialogRoot open={isOpen} onOpenChange={(event) => !event.open && onClose()} size="md">
-      <DialogContent bg="bg.panel" borderColor="border.subtle">
-        <DialogHeader>
-          <DialogTitle color="fg.default">
-            {t('diagnostics.title')} ? {sessionName}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogBody pb={2}>
-          {isLoading ? (
-            <HStack justify="center" py={6}>
-              <Spinner size="sm" />
-            </HStack>
-          ) : error ? (
-            <Text fontSize="12px" color="red.fg" role="alert">
-              {error}
-            </Text>
-          ) : report ? (
-            <Stack gap={1} fontFamily="monospace" fontSize="11px">
-              {rows.map((row) => (
-                <HStack key={row.label} align="flex-start" gap={3}>
-                  <Text color="fg.muted" minW="150px">
-                    {row.label}
-                  </Text>
-                  <Text color="fg.default" wordBreak="break-all">
-                    {row.value === null || row.value === undefined || row.value === ''
-                      ? '?'
-                      : row.value}
-                  </Text>
-                </HStack>
-              ))}
-            </Stack>
-          ) : (
-            <Text fontSize="12px" color="fg.muted">
-              {t('diagnostics.unavailable')}
-            </Text>
-          )}
-        </DialogBody>
-        <DialogFooter>
-          <HStack gap={2}>
-            <Button size="sm" variant="ghost" onClick={onClose}>
-              {t('common.close')}
-            </Button>
-            <Button size="sm" variant="subtle" onClick={() => void copyReport()} disabled={!report}>
-              {t('diagnostics.copy')}
-            </Button>
-            <Button
-              size="sm"
-              colorPalette="blue"
-              onClick={() => void saveReport()}
-              disabled={!report}
-            >
-              {t('diagnostics.save')}
-            </Button>
-          </HStack>
-        </DialogFooter>
-      </DialogContent>
-    </DialogRoot>
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      size="lg"
+      title={t('diagnostics.title')}
+      description={sessionName}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.close')}
+          </Button>
+          <Button
+            variant="secondary"
+            icon={LuCopy}
+            onClick={() => void copyReport()}
+            disabled={!report}
+          >
+            {t('diagnostics.copy')}
+          </Button>
+          <Button
+            variant="primary"
+            icon={LuDownload}
+            onClick={() => void saveReport()}
+            disabled={!report}
+          >
+            {t('diagnostics.save')}
+          </Button>
+        </>
+      }
+    >
+      {isLoading ? (
+        <Row justify="center" gap={2} className={styles.loading} role="status">
+          <Spinner size="sm" />
+          <Text size="sm" tone="muted">
+            {t('diagnostics.loading')}
+          </Text>
+        </Row>
+      ) : error ? (
+        <div role="alert" className={styles.error}>
+          {error}
+        </div>
+      ) : report ? (
+        <DiagnosticsGrid report={report} />
+      ) : (
+        <Text tone="muted">{t('diagnostics.unavailable')}</Text>
+      )}
+    </Dialog>
   );
 };
+
+/** One label and value inside a bento card. */
+function Fact({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className={styles.fact}>
+      <Text size="xs" tone="subtle">
+        {label}
+      </Text>
+      <Text size="sm" mono={mono} className={styles.value}>
+        {value}
+      </Text>
+    </div>
+  );
+}
+
+const TIMING_PHASES: { key: Exclude<keyof ConnectTimings, 'totalMs'>; label: TranslationKey }[] = [
+  { key: 'tcpMs', label: 'diagnostics.tcp' },
+  { key: 'authMs', label: 'diagnostics.auth' },
+  { key: 'shellMs', label: 'diagnostics.shell' },
+  { key: 'sftpMs', label: 'diagnostics.sftp' },
+];
+
+function DiagnosticsGrid({ report }: { report: ConnectionDiagnostics }) {
+  const { t } = useTranslation();
+  const { timings } = report;
+
+  return (
+    <motion.div variants={staggerVariants(0.05)} {...staggerOnMount}>
+      <BentoGrid gap={3}>
+        <BentoCard colSpan={6} icon={LuServer} title={t('diagnostics.connection')}>
+          <Text size="lg" weight="semibold" mono className={styles.value}>
+            {report.user}@{report.host}:{report.port}
+          </Text>
+          <Row gap={2}>
+            <StatusDot status="connected" />
+            <Text size="sm" tone="muted">
+              {t('diagnostics.connectedAt')} {new Date(report.connectedAt * 1000).toLocaleString()}
+            </Text>
+          </Row>
+          <Fact label={t('diagnostics.proxyJump')} value={orEmpty(report.jumpSessionId)} mono />
+        </BentoCard>
+
+        <BentoCard colSpan={6} icon={LuKeyRound} title={t('diagnostics.auth')}>
+          <Fact label={t('diagnostics.authUsed')} value={orEmpty(report.authUsed)} />
+          <div className={styles.fact}>
+            <Text size="xs" tone="subtle">
+              {t('diagnostics.authAttempted')}
+            </Text>
+            {report.authAttempted.length > 0 ? (
+              <Row gap={1.5} wrap>
+                {report.authAttempted.map((method) => (
+                  <Badge key={method} tone={method === report.authUsed ? 'success' : 'neutral'}>
+                    {method}
+                  </Badge>
+                ))}
+              </Row>
+            ) : (
+              <Text size="sm">{EMPTY}</Text>
+            )}
+          </div>
+        </BentoCard>
+
+        <BentoCard
+          colSpan={12}
+          icon={LuTimer}
+          title={t('diagnostics.timings')}
+          action={
+            <Text size="sm" weight="semibold" tabular>
+              {t('diagnostics.total')} {timings.totalMs} ms
+            </Text>
+          }
+        >
+          <div className={styles.timeline} aria-hidden>
+            {TIMING_PHASES.map(({ key }, index) => (
+              <span
+                key={key}
+                className={styles.segment}
+                style={{ flexGrow: timings[key] }}
+                data-phase={index}
+              />
+            ))}
+          </div>
+          <div className={styles.phases}>
+            {TIMING_PHASES.map(({ key, label }, index) => (
+              <div key={key} className={styles.phase}>
+                <Row gap={1.5}>
+                  <span className={styles.swatch} data-phase={index} />
+                  <Text size="xs" tone="subtle">
+                    {t(label)}
+                  </Text>
+                </Row>
+                <Text size="md" weight="medium" tabular>
+                  {timings[key]} ms
+                </Text>
+              </div>
+            ))}
+          </div>
+        </BentoCard>
+
+        <BentoCard colSpan={6} icon={LuFingerprint} title={t('diagnostics.hostKey')}>
+          <Fact label={t('diagnostics.hostKeyType')} value={orEmpty(report.hostKeyType)} mono />
+          <Fact
+            label={t('diagnostics.fingerprint')}
+            value={orEmpty(report.hostKeyFingerprint)}
+            mono
+          />
+        </BentoCard>
+
+        <BentoCard colSpan={6} icon={LuTerminal} title={t('diagnostics.server')}>
+          <Fact label={t('diagnostics.serverBanner')} value={orEmpty(report.serverBanner)} mono />
+          <Fact label={t('diagnostics.sftpHome')} value={orEmpty(report.sftpHome)} mono />
+        </BentoCard>
+      </BentoGrid>
+    </motion.div>
+  );
+}
 
 export default ConnectionDiagnosticsModal;

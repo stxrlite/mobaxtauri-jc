@@ -1,0 +1,88 @@
+.loading {
+  padding: var(--space-10) 0;
+}
+
+.error {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-subtle);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* Stacked bar: each phase grows by its share of the connect time. */
+.timeline {
+  display: flex;
+  gap: var(--space-0-5);
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-inset);
+}
+
+.segment {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.phases {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.swatch {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+}
+
+/* Neutral ramp from the first phase to the last; no accent fill. */
+.segment[data-phase='0'],
+.swatch[data-phase='0'] {
+  background: var(--color-border-strong);
+}
+
+.segment[data-phase='1'],
+.swatch[data-phase='1'] {
+  background: var(--color-text-subtle);
+}
+
+.segment[data-phase='2'],
+.swatch[data-phase='2'] {
+  background: var(--color-text-muted);
+}
+
+.segment[data-phase='3'],
+.swatch[data-phase='3'] {
+  background: var(--color-text);
+}
+
+@media (max-width: 640px) {
+  .phases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
