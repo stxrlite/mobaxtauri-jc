@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { HStack, Box, Text, IconButton, Icon } from '@chakra-ui/react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   LuBell,
   LuChevronLeft,
@@ -10,6 +10,7 @@ import {
   LuMegaphone,
   LuPlus,
   LuRows2,
+  LuSquare,
   LuX,
 } from 'react-icons/lu';
 import { Session, useSessionStore } from '../store/useSessionStore';
@@ -23,6 +24,17 @@ import {
   type WorkspacePaneLayout,
 } from '../utils/workspacePanes';
 import { ask } from '@tauri-apps/plugin-dialog';
+import {
+  Badge,
+  IconButton,
+  StatusDot,
+  Text,
+  cx,
+  springSnappy,
+  tweenFast,
+  type StatusDotState,
+} from '../ui';
+import styles from './TabBar.module.css';
 
 interface TabBarProps {
   onNewSession: () => void;
@@ -37,27 +49,12 @@ interface TabBarProps {
   onDetachSession: (sessionId: string) => void;
 }
 
-const statusColor = (status: Session['status']) => {
-  switch (status) {
-    case 'connected':
-      return '#22c55e';
-    case 'connecting':
-      return '#f97316';
-    case 'error':
-      return '#ef4444';
-    default:
-      return '#6b7280';
-  }
+const TAB_STATUS: Record<Session['status'], StatusDotState> = {
+  connected: 'connected',
+  connecting: 'connecting',
+  error: 'error',
+  disconnected: 'idle',
 };
-
-const tabScrollSx = {
-  '&::-webkit-scrollbar': { height: '2px' },
-  '&::-webkit-scrollbar-track': { background: 'transparent' },
-  '&::-webkit-scrollbar-thumb': {
-    background: 'rgba(255,255,255,0.1)',
-    borderRadius: '1px',
-  },
-} as const;
 
 const TabBar: React.FC<TabBarProps> = ({
   onNewSession,
@@ -76,6 +73,7 @@ const TabBar: React.FC<TabBarProps> = ({
   const [checkedTabs, setCheckedTabs] = useState<string[]>([]);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [toolbarWidth, setToolbarWidth] = useState(0);
+  const indicatorId = useId();
 
   // The toolbar sits beside the strip, so pane-aligned tabs must offset by
   // the toolbar's width to land on the same boundary as the terminal panes.
@@ -176,6 +174,28 @@ const TabBar: React.FC<TabBarProps> = ({
     reorderTabs(reordered);
   };
 
+  const handleTabKeyDown = (event: React.KeyboardEvent, sessionId: string) => {
+    const ids = openSessions.map((entry) => entry.id);
+    const index = ids.indexOf(sessionId);
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      closeTab(sessionId);
+      return;
+    }
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % ids.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + ids.length) % ids.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = ids.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextId = ids[nextIndex];
+    onActivateSession(nextId);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-tab-id="${nextId}"]`)?.focus();
+    });
+  };
+
   // In a two-pane column split the strip mirrors the pane columns: each tab
   // starts at its pane's left edge so it sits directly above that terminal.
   const stripGroups = tabStripGroups(openTabs, paneSessionIds, paneLayout, splitRatios);
@@ -192,376 +212,202 @@ const TabBar: React.FC<TabBarProps> = ({
     : '';
 
   const renderTab = (session: Session) => {
-    const ordinal = openTabs.indexOf(session.id);
     const isActive = session.id === activeSessionId;
+    const isChecked = selectedTabs.includes(session.id);
     return (
-      <Box
+      <motion.div
         key={session.id}
-        data-tab
-        data-tab-id={session.id}
-        role="tab"
-        aria-selected={isActive}
-        tabIndex={isActive ? 0 : -1}
-        onKeyDown={(event) => {
-          const ids = openSessions.map((entry) => entry.id);
-          const index = ids.indexOf(session.id);
-          if (event.key === 'Delete') {
-            event.preventDefault();
-            closeTab(session.id);
-            return;
-          }
-          let nextIndex: number | null = null;
-          if (event.key === 'ArrowRight') nextIndex = (index + 1) % ids.length;
-          else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + ids.length) % ids.length;
-          else if (event.key === 'Home') nextIndex = 0;
-          else if (event.key === 'End') nextIndex = ids.length - 1;
-          if (nextIndex === null) return;
-          event.preventDefault();
-          const nextId = ids[nextIndex];
-          onActivateSession(nextId);
-          requestAnimationFrame(() => {
-            document.querySelector<HTMLElement>(`[data-tab-id="${nextId}"]`)?.focus();
-          });
-        }}
-        onClick={(event) => handleTabClick(event, session.id)}
-        onMouseDown={(e) => handleMiddleClick(e, session.id)}
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.setData(SESSION_DRAG_MIME, JSON.stringify({ sessionId: session.id }));
-          event.dataTransfer.effectAllowed = 'move';
-        }}
-        display="flex"
-        alignItems="center"
-        gap="8px"
-        px="14px"
-        h="100%"
-        cursor="pointer"
-        position="relative"
-        minW="120px"
-        maxW="200px"
-        bg={
-          selectedTabs.includes(session.id)
-            ? 'purple.subtle'
-            : isActive
-              ? 'blue.subtle'
-              : 'transparent'
-        }
-        borderRight="1px solid"
-        borderColor="border.subtle"
-        transition="all 0.15s ease"
-        _hover={{
-          bg: isActive ? 'blue.muted' : 'bg.emphasized',
-        }}
-        title={
-          session.host
-            ? `${session.user || ''}@${session.host}:${session.port || 22}`
-            : session.name
-        }
+        layout="position"
+        className={styles.slot}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0, transition: springSnappy }}
+        exit={{ opacity: 0, scale: 0.96, transition: tweenFast }}
       >
-        {/* Active indicator bar */}
-        {isActive && (
-          <Box
-            position="absolute"
-            bottom="0"
-            left="0"
-            right="0"
-            h="2px"
-            bg="blue.fg"
-            borderRadius="1px 1px 0 0"
-          />
-        )}
-
-        {/* Tab number */}
-        <Text
-          fontSize="10px"
-          fontWeight="bold"
-          color={isActive ? 'blue.fg' : 'fg.muted'}
-          minW="14px"
-          textAlign="center"
-          userSelect="none"
-        >
-          {ordinal + 1}.
-        </Text>
-
-        {/* Status dot */}
-        <Box
-          w="7px"
-          h="7px"
-          borderRadius="full"
-          bg={statusColor(session.status)}
-          flexShrink={0}
-          boxShadow={
-            session.status === 'connected' ? `0 0 6px ${statusColor(session.status)}` : undefined
-          }
-          animation={session.status === 'connecting' ? 'pulse 2s infinite' : undefined}
-        />
-
-        {/* Session name */}
-        <Text
-          fontSize="12px"
-          fontWeight={isActive ? '600' : '400'}
-          color={isActive ? 'fg' : 'fg.muted'}
-          overflow="hidden"
-          textOverflow="ellipsis"
-          whiteSpace="nowrap"
-          flex={1}
-          userSelect="none"
-        >
-          {displayNames.get(session.id) ?? session.name}
-        </Text>
-
-        {session.hasBell && (
-          <Icon
-            as={LuBell}
-            boxSize="12px"
-            color="orange.fg"
-            flexShrink={0}
-            aria-label={t('tabs.bell')}
-          />
-        )}
-
-        {/* Pop out to its own window */}
-        {session.type === 'ssh' && session.status === 'connected' && (
-          <Box
-            as="button"
-            onClick={(e: React.MouseEvent) => {
-              e.stopPropagation();
-              onDetachSession(session.id);
-            }}
-            title={t('tabs.detach')}
-            aria-label={t('tabs.detach')}
-            display="flex"
-            alignItems="center"
-            justifyContent="center"
-            w="18px"
-            h="18px"
-            borderRadius="3px"
-            flexShrink={0}
-            opacity={0}
-            transition="all 0.15s ease"
-            color="fg.muted"
-            css={{
-              'div:hover > &': { opacity: 0.4 },
-              '&:hover': { opacity: '1 !important', color: 'blue.fg' },
-            }}
-          >
-            <Icon as={LuExternalLink} boxSize="12px" />
-          </Box>
-        )}
-
-        {/* Close button */}
-        <Box
-          as="button"
-          onClick={(e: React.MouseEvent) => handleClose(e, session.id)}
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
-          w="18px"
-          h="18px"
-          borderRadius="3px"
-          flexShrink={0}
-          opacity={isActive ? 0.6 : 0}
-          transition="all 0.15s ease"
-          _hover={{ opacity: 1, bg: 'red.subtle' }}
-          _groupHover={{ opacity: 0.4 }}
-          color="fg.muted"
-          css={{
-            'div:hover > &': { opacity: 0.4 },
-            '&:hover': { opacity: '1 !important', color: 'red.fg' },
+        <div
+          data-tab
+          data-tab-id={session.id}
+          role="tab"
+          aria-selected={isActive}
+          tabIndex={isActive ? 0 : -1}
+          className={cx(styles.tab, isActive && styles.active, isChecked && styles.checked)}
+          onKeyDown={(event) => handleTabKeyDown(event, session.id)}
+          onClick={(event) => handleTabClick(event, session.id)}
+          onMouseDown={(e) => handleMiddleClick(e, session.id)}
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.setData(
+              SESSION_DRAG_MIME,
+              JSON.stringify({ sessionId: session.id }),
+            );
+            event.dataTransfer.effectAllowed = 'move';
           }}
+          title={
+            session.host
+              ? `${session.user || ''}@${session.host}:${session.port || 22}`
+              : session.name
+          }
         >
-          <Icon as={LuX} boxSize="12px" />
-        </Box>
-      </Box>
+          {isActive && (
+            <>
+              <motion.span
+                layoutId={`${indicatorId}-fill`}
+                className={styles.fill}
+                transition={springSnappy}
+              />
+              <motion.span
+                layoutId={`${indicatorId}-line`}
+                className={styles.line}
+                transition={springSnappy}
+              />
+            </>
+          )}
+          <StatusDot status={TAB_STATUS[session.status]} className={styles.dot} />
+          <span className={styles.title}>{displayNames.get(session.id) ?? session.name}</span>
+          {session.hasBell && (
+            <LuBell className={styles.bell} role="img" aria-label={t('tabs.bell')} />
+          )}
+          {session.type === 'ssh' && session.status === 'connected' && (
+            <IconButton
+              icon={LuExternalLink}
+              label={t('tabs.detach')}
+              size="xs"
+              className={cx(styles.action, styles.detach)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDetachSession(session.id);
+              }}
+            />
+          )}
+          <IconButton
+            icon={LuX}
+            label={t('tabs.close')}
+            size="xs"
+            variant="danger"
+            className={cx(styles.action, styles.close)}
+            onClick={(e) => handleClose(e, session.id)}
+          />
+        </div>
+      </motion.div>
     );
   };
 
+  const columnsActive = paneCount === 2 && paneLayout === 'columns';
+  const rowsActive = paneCount === 2 && paneLayout === 'rows';
+  const gridActive = paneCount === 4 && paneLayout === 'grid';
+
   return (
-    <Box
-      className="tabbar"
-      h="36px"
-      minH="36px"
-      bg="bg.muted"
-      borderBottom="1px solid"
-      borderColor="border.subtle"
-      display="flex"
-      alignItems="stretch"
-      onDoubleClick={handleDoubleClickBar}
-      overflow="hidden"
-    >
-      {/* Scrollable tab area */}
+    <div className={styles.bar} onDoubleClick={handleDoubleClickBar}>
       {stripGroups ? (
-        <Box
+        <div
           role="tablist"
           aria-label={t('tabs.list')}
-          className="tabbar-scroll"
-          flex={1}
-          display="grid"
-          gridTemplateColumns={alignedColumns}
-          overflowX="auto"
-          overflowY="hidden"
-          css={tabScrollSx}
+          className={cx(styles.strip, styles.aligned)}
+          style={{ gridTemplateColumns: alignedColumns }}
         >
           {stripGroups.map((group, groupIndex) => (
-            <HStack
-              key={`strip-group-${groupIndex}`}
-              gap={0}
-              minW={0}
-              alignItems="stretch"
-              overflow="hidden"
-            >
-              {group.tabIds.map((id) => {
-                const session = openSessions.find((entry) => entry.id === id);
-                return session ? renderTab(session) : null;
-              })}
-            </HStack>
+            <div key={`strip-group-${groupIndex}`} className={styles.group}>
+              <AnimatePresence initial={false} mode="popLayout">
+                {group.tabIds.map((id) => {
+                  const session = openSessions.find((entry) => entry.id === id);
+                  return session ? renderTab(session) : null;
+                })}
+              </AnimatePresence>
+            </div>
           ))}
-        </Box>
+        </div>
       ) : (
-        <HStack
-          role="tablist"
-          aria-label={t('tabs.list')}
-          className="tabbar-scroll"
-          flex={1}
-          gap={0}
-          overflowX="auto"
-          overflowY="hidden"
-          css={tabScrollSx}
-        >
-          {openSessions.map((session) => renderTab(session))}
-        </HStack>
+        <div role="tablist" aria-label={t('tabs.list')} className={styles.strip}>
+          <AnimatePresence initial={false} mode="popLayout">
+            {openSessions.map((session) => renderTab(session))}
+          </AnimatePresence>
+        </div>
       )}
 
-      {/* New tab button */}
-      <Box
-        ref={toolbarRef}
-        display="flex"
-        alignItems="center"
-        px="10px"
-        borderLeft="1px solid"
-        borderColor="border.subtle"
-      >
-        {selectedTabs.length > 0 && (
-          <HStack gap={0} mr={1}>
-            <Text fontSize="10px" color="fg.muted" px={1}>
-              {selectedTabs.length}
-            </Text>
-            <IconButton
-              aria-label={t('tabs.moveLeft')}
-              title={t('tabs.moveLeft')}
-              size="xs"
-              variant="ghost"
-              onClick={() => moveSelectedTabs(-1)}
+      <div ref={toolbarRef} className={styles.toolbar}>
+        <AnimatePresence initial={false}>
+          {selectedTabs.length > 0 && (
+            <motion.div
+              className={styles.selection}
+              initial={{ opacity: 0, x: 6 }}
+              animate={{ opacity: 1, x: 0, transition: springSnappy }}
+              exit={{ opacity: 0, transition: tweenFast }}
             >
-              <LuChevronLeft />
-            </IconButton>
-            <IconButton
-              aria-label={t('tabs.moveRight')}
-              title={t('tabs.moveRight')}
-              size="xs"
-              variant="ghost"
-              onClick={() => moveSelectedTabs(1)}
-            >
-              <LuChevronRight />
-            </IconButton>
-            <IconButton
-              aria-label={t('tabs.closeSelected')}
-              title={t('tabs.closeSelected')}
-              size="xs"
-              variant="ghost"
-              color="red.fg"
-              onClick={closeSelectedTabs}
-            >
-              <LuX />
-            </IconButton>
-          </HStack>
+              <Text size="xs" tone="muted" tabular className={styles.selectionCount}>
+                {selectedTabs.length}
+              </Text>
+              <IconButton
+                icon={LuChevronLeft}
+                label={t('tabs.moveLeft')}
+                size="sm"
+                onClick={() => moveSelectedTabs(-1)}
+              />
+              <IconButton
+                icon={LuChevronRight}
+                label={t('tabs.moveRight')}
+                size="sm"
+                onClick={() => moveSelectedTabs(1)}
+              />
+              <IconButton
+                icon={LuX}
+                label={t('tabs.closeSelected')}
+                size="sm"
+                variant="danger"
+                onClick={closeSelectedTabs}
+              />
+              <span className={styles.separator} aria-hidden />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {broadcastInput && paneCount > 1 && (
+          <Badge tone="warning">{t('tabs.broadcastActive')}</Badge>
         )}
         <IconButton
-          aria-label={t('tabs.broadcast')}
-          title={t('tabs.broadcast')}
-          size="xs"
-          variant="ghost"
-          color={broadcastInput ? 'red.fg' : 'fg.muted'}
+          icon={LuMegaphone}
+          label={t('tabs.broadcast')}
+          size="sm"
+          active={broadcastInput}
+          className={cx(broadcastInput && styles.broadcastOn)}
           onClick={onToggleBroadcast}
           disabled={paneCount < 2}
-          minW="26px"
-          h="26px"
-          borderRadius="4px"
-          _hover={{ bg: 'red.subtle' }}
-        >
-          <LuMegaphone />
-        </IconButton>
-        {broadcastInput && paneCount > 1 && (
-          <Text fontSize="9px" fontWeight="bold" color="red.fg" mr={1} letterSpacing="0.05em">
-            {t('tabs.broadcastActive')}
-          </Text>
-        )}
-        <IconButton
-          aria-label={t('tabs.splitColumns')}
-          title={t('tabs.splitColumns')}
-          size="xs"
-          variant="ghost"
-          color={paneCount === 2 && paneLayout === 'columns' ? 'blue.fg' : 'fg.muted'}
-          onClick={() =>
-            onSetPaneLayout(paneCount === 2 && paneLayout === 'columns' ? 'single' : 'columns')
-          }
-          disabled={openTabs.length < 2}
-          minW="26px"
-          h="26px"
-          borderRadius="4px"
-          _hover={{ bg: 'blue.subtle' }}
-        >
-          <LuColumns2 />
-        </IconButton>
-        <IconButton
-          aria-label={t('tabs.splitRows')}
-          title={t('tabs.splitRows')}
-          size="xs"
-          variant="ghost"
-          color={paneCount === 2 && paneLayout === 'rows' ? 'blue.fg' : 'fg.muted'}
-          onClick={() =>
-            onSetPaneLayout(paneCount === 2 && paneLayout === 'rows' ? 'single' : 'rows')
-          }
-          disabled={openTabs.length < 2}
-          minW="26px"
-          h="26px"
-          borderRadius="4px"
-          _hover={{ bg: 'blue.subtle' }}
-        >
-          <LuRows2 />
-        </IconButton>
-        <IconButton
-          aria-label={t('tabs.splitGrid')}
-          title={t('tabs.splitGrid')}
-          size="xs"
-          variant="ghost"
-          color={paneCount === 4 && paneLayout === 'grid' ? 'blue.fg' : 'fg.muted'}
-          onClick={() =>
-            onSetPaneLayout(paneCount === 4 && paneLayout === 'grid' ? 'single' : 'grid')
-          }
-          disabled={openTabs.length < 4}
-          minW="26px"
-          h="26px"
-          borderRadius="4px"
-          _hover={{ bg: 'blue.subtle' }}
-        >
-          <LuLayoutGrid />
-        </IconButton>
-        <IconButton
-          aria-label={t('tabs.newSession')}
-          size="xs"
-          variant="ghost"
-          color="blue.fg"
-          onClick={onNewSession}
-          minW="26px"
-          h="26px"
-          borderRadius="4px"
-          _hover={{ bg: 'blue.subtle' }}
-        >
-          <LuPlus />
-        </IconButton>
-      </Box>
-    </Box>
+        />
+        <span className={styles.separator} aria-hidden />
+        <div role="group" aria-label={t('tabs.paneLayout')} className={styles.layouts}>
+          <IconButton
+            icon={LuSquare}
+            label={t('tabs.singlePane')}
+            size="sm"
+            active={paneCount < 2}
+            onClick={() => onSetPaneLayout('single')}
+          />
+          <IconButton
+            icon={LuColumns2}
+            label={t('tabs.splitColumns')}
+            size="sm"
+            active={columnsActive}
+            onClick={() => onSetPaneLayout(columnsActive ? 'single' : 'columns')}
+            disabled={openTabs.length < 2}
+          />
+          <IconButton
+            icon={LuRows2}
+            label={t('tabs.splitRows')}
+            size="sm"
+            active={rowsActive}
+            onClick={() => onSetPaneLayout(rowsActive ? 'single' : 'rows')}
+            disabled={openTabs.length < 2}
+          />
+          <IconButton
+            icon={LuLayoutGrid}
+            label={t('tabs.splitGrid')}
+            size="sm"
+            active={gridActive}
+            onClick={() => onSetPaneLayout(gridActive ? 'single' : 'grid')}
+            disabled={openTabs.length < 4}
+          />
+        </div>
+        <span className={styles.separator} aria-hidden />
+        <IconButton icon={LuPlus} label={t('tabs.newSession')} size="sm" onClick={onNewSession} />
+      </div>
+    </div>
   );
 };
 
