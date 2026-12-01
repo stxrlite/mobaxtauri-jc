@@ -1,17 +1,46 @@
 import React, { useState } from 'react';
-import { Box, Button, HStack, Input, Spinner, Stack, Text } from '@chakra-ui/react';
+import { motion } from 'motion/react';
+import type { IconType } from 'react-icons';
 import {
-  DialogRoot,
-  DialogContent,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
-  DialogTitle,
-} from './ui/dialog';
-import type { SyncConflictPolicy, SyncDirection } from '../types/sync';
+  LuCircleCheck,
+  LuDownload,
+  LuFile,
+  LuFilePlus,
+  LuFolder,
+  LuPencil,
+  LuTrash2,
+  LuUpload,
+} from 'react-icons/lu';
+import type { TranslationKey } from '../i18n/en';
+import type {
+  SyncAction,
+  SyncConflictPolicy,
+  SyncDirection,
+  SyncEntry,
+  SyncPlan,
+} from '../types/sync';
 import { useSyncStore } from '../store/useSyncStore';
 import { useTranslation } from '../store/useLocaleStore';
-import { toaster } from './ui/toaster';
+import {
+  Badge,
+  BentoCard,
+  BentoGrid,
+  Button,
+  Checkbox,
+  Dialog,
+  EmptyState,
+  Field,
+  Input,
+  Row,
+  Select,
+  Spinner,
+  Text,
+  staggerOnMount,
+  staggerVariants,
+  toaster,
+  type BadgeTone,
+} from '../ui';
+import styles from './SyncPreviewModal.module.css';
 
 interface SyncPreviewModalProps {
   isOpen: boolean;
@@ -23,16 +52,75 @@ interface SyncPreviewModalProps {
   onApplied: () => Promise<void> | void;
 }
 
-const selectStyle: React.CSSProperties = {
-  width: '100%',
-  height: 30,
-  background: 'transparent',
-  border: '1px solid var(--chakra-colors-border-subtle)',
-  borderRadius: 4,
-  padding: '0 8px',
-  fontSize: 12,
-  color: 'inherit',
+const SUMMARY: {
+  count: 'createCount' | 'updateCount' | 'deleteCount';
+  label: TranslationKey;
+  icon: IconType;
+}[] = [
+  { count: 'createCount', label: 'sync.summary.create', icon: LuFilePlus },
+  { count: 'updateCount', label: 'sync.summary.update', icon: LuPencil },
+  { count: 'deleteCount', label: 'sync.summary.delete', icon: LuTrash2 },
+];
+
+const ACTIONS: Record<SyncAction, { label: TranslationKey; tone: BadgeTone }> = {
+  create: { label: 'sync.action.create', tone: 'success' },
+  update: { label: 'sync.action.update', tone: 'warning' },
+  delete: { label: 'sync.action.delete', tone: 'danger' },
 };
+
+/** Deletions remove from the target; other changes travel in the sync direction. */
+const actionIcon = (action: SyncAction, direction: SyncDirection): IconType => {
+  if (action === 'delete') return LuTrash2;
+  return direction === 'push' ? LuUpload : LuDownload;
+};
+
+function PlanEntry({ entry, direction }: { entry: SyncEntry; direction: SyncDirection }) {
+  const { t } = useTranslation();
+  const action = ACTIONS[entry.action];
+  return (
+    <li className={styles.entry}>
+      <Badge tone={action.tone} icon={actionIcon(entry.action, direction)} className={styles.badge}>
+        {t(action.label)}
+      </Badge>
+      {entry.kind === 'directory' ? (
+        <LuFolder className={styles.kindIcon} aria-hidden />
+      ) : (
+        <LuFile className={styles.kindIcon} aria-hidden />
+      )}
+      <span className={styles.entryPath} title={entry.relativePath}>
+        {entry.relativePath}
+      </span>
+    </li>
+  );
+}
+
+function PlanPreview({ plan }: { plan: SyncPlan }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <motion.div variants={staggerVariants(0.05)} {...staggerOnMount}>
+        <BentoGrid gap={3}>
+          {SUMMARY.map(({ count, label, icon }) => (
+            <BentoCard key={count} colSpan={4} padding={3} icon={icon} title={t(label)}>
+              <Text size="2xl" weight="semibold" tabular>
+                {plan[count]}
+              </Text>
+            </BentoCard>
+          ))}
+        </BentoGrid>
+      </motion.div>
+      {plan.entries.length === 0 ? (
+        <EmptyState compact icon={LuCircleCheck} title={t('sync.noChanges')} />
+      ) : (
+        <ul className={styles.entries} aria-label={t('sync.changes')}>
+          {plan.entries.map((entry) => (
+            <PlanEntry key={entry.relativePath} entry={entry} direction={plan.direction} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   isOpen,
@@ -65,6 +153,7 @@ const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
 
   const canPreview = Boolean(sessionId && editableLocalPath && editableRemotePath);
   const plan = store.plan;
+  const locked = Boolean(plan);
 
   const handlePreview = async () => {
     if (!sessionId || !canPreview) return;
@@ -120,169 +209,108 @@ const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   };
 
   return (
-    <DialogRoot open={isOpen} onOpenChange={(event) => !event.open && onClose()} size="lg">
-      <DialogContent bg="bg.panel" borderColor="border.subtle">
-        <DialogHeader>
-          <DialogTitle color="fg.default">
-            {t('sync.title')} ? {sessionName}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogBody pb={2}>
-          <Stack gap={3}>
-            <HStack gap={3} align="flex-end">
-              <Box flex={1}>
-                <Text fontSize="12px" color="fg.muted" mb={1}>
-                  {t('sync.localPath')}
-                </Text>
-                <Input
-                  size="sm"
-                  value={editableLocalPath}
-                  onChange={(event) => setEditableLocalPath(event.target.value)}
-                  disabled={Boolean(store.plan)}
-                />
-              </Box>
-              <Box flex={1}>
-                <Text fontSize="12px" color="fg.muted" mb={1}>
-                  {t('sync.remotePath')}
-                </Text>
-                <Input
-                  size="sm"
-                  value={editableRemotePath}
-                  onChange={(event) => setEditableRemotePath(event.target.value)}
-                  disabled={Boolean(store.plan)}
-                />
-              </Box>
-            </HStack>
-            <HStack gap={3}>
-              <Box w="140px">
-                <Text fontSize="12px" color="fg.muted" mb={1}>
-                  {t('sync.direction')}
-                </Text>
-                <select
-                  aria-label={t('sync.direction')}
-                  value={direction}
-                  onChange={(event) => setDirection(event.target.value as SyncDirection)}
-                  disabled={Boolean(store.plan)}
-                  style={selectStyle}
-                >
-                  <option value="push">{t('sync.push')}</option>
-                  <option value="pull">{t('sync.pull')}</option>
-                </select>
-              </Box>
-              <Box w="160px">
-                <Text fontSize="12px" color="fg.muted" mb={1}>
-                  {t('sync.conflictPolicy')}
-                </Text>
-                <select
-                  aria-label={t('sync.conflictPolicy')}
-                  value={conflictPolicy}
-                  onChange={(event) => setConflictPolicy(event.target.value as SyncConflictPolicy)}
-                  disabled={Boolean(store.plan)}
-                  style={selectStyle}
-                >
-                  <option value="overwrite">{t('sync.overwrite')}</option>
-                  <option value="skip">{t('sync.skip')}</option>
-                  <option value="rename">{t('sync.rename')}</option>
-                </select>
-              </Box>
-            </HStack>
-            <HStack gap={2} align="center">
-              <input
-                type="checkbox"
-                id="sync-delete-target-only"
-                checked={deleteTargetOnly}
-                onChange={(event) => setDeleteTargetOnly(event.target.checked)}
-                disabled={Boolean(store.plan)}
-              />
-              <label htmlFor="sync-delete-target-only" style={{ fontSize: 12 }}>
-                {t('sync.deleteTargetOnly')}
-              </label>
-            </HStack>
-            {deleteTargetOnly && (
-              <Text fontSize="11px" color="red.fg">
-                {t('sync.deleteWarning')}
-              </Text>
-            )}
-            {store.isPlanning ? (
-              <HStack justify="center" py={6}>
-                <Spinner size="sm" />
-              </HStack>
-            ) : plan ? (
-              <Stack gap={2}>
-                <HStack gap={3} fontSize="12px">
-                  <Text color="green.fg">{t('sync.createCount', { count: plan.createCount })}</Text>
-                  <Text color="orange.fg">
-                    {t('sync.updateCount', { count: plan.updateCount })}
-                  </Text>
-                  <Text color="red.fg">{t('sync.deleteCount', { count: plan.deleteCount })}</Text>
-                </HStack>
-                <Box maxH="180px" overflowY="auto" bg="bg.muted" p={2} borderRadius="md">
-                  {plan.entries.length === 0 ? (
-                    <Text fontSize="11px" color="fg.muted">
-                      {t('sync.noChanges')}
-                    </Text>
-                  ) : (
-                    plan.entries.map((entry) => (
-                      <HStack key={entry.relativePath} gap={2} py={0.5} fontSize="11px">
-                        <Text color="fg.muted" minW="70px">
-                          {entry.action}
-                        </Text>
-                        <Text
-                          color={entry.kind === 'directory' ? 'blue.fg' : 'fg.default'}
-                          flex={1}
-                        >
-                          {entry.relativePath}
-                        </Text>
-                      </HStack>
-                    ))
-                  )}
-                </Box>
-              </Stack>
-            ) : (
-              <Text fontSize="11px" color="fg.muted">
-                {t('sync.previewHint')}
-              </Text>
-            )}
-          </Stack>
-        </DialogBody>
-        <DialogFooter>
-          <HStack gap={2}>
-            <Button size="sm" variant="ghost" onClick={onClose} disabled={store.isApplying}>
-              {t('common.close')}
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      size="lg"
+      title={t('sync.title')}
+      description={sessionName || undefined}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={store.isApplying}>
+            {t('common.close')}
+          </Button>
+          {!plan ? (
+            <Button
+              variant="primary"
+              onClick={() => void handlePreview()}
+              loading={store.isPlanning}
+              disabled={!canPreview}
+            >
+              {t('sync.preview')}
             </Button>
-            {!plan ? (
-              <Button
-                size="sm"
-                colorPalette="blue"
-                onClick={() => void handlePreview()}
-                disabled={!canPreview || store.isPlanning}
-              >
-                {t('sync.preview')}
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => store.clear()} disabled={store.isApplying}>
+                {t('sync.back')}
               </Button>
-            ) : (
-              <>
-                <Button
-                  size="sm"
-                  variant="subtle"
-                  onClick={() => store.clear()}
-                  disabled={store.isApplying}
-                >
-                  {t('sync.back')}
-                </Button>
-                <Button
-                  size="sm"
-                  colorPalette="blue"
-                  onClick={() => void handleApply()}
-                  disabled={store.isApplying || plan.entries.length === 0}
-                >
-                  {t('sync.apply')}
-                </Button>
-              </>
-            )}
-          </HStack>
-        </DialogFooter>
-      </DialogContent>
-    </DialogRoot>
+              <Button
+                variant="primary"
+                onClick={() => void handleApply()}
+                loading={store.isApplying}
+                disabled={plan.entries.length === 0}
+              >
+                {t('sync.apply')}
+              </Button>
+            </>
+          )}
+        </>
+      }
+    >
+      <div className={styles.grid}>
+        <Field label={t('sync.localPath')}>
+          <Input
+            mono
+            value={editableLocalPath}
+            onChange={(event) => setEditableLocalPath(event.target.value)}
+            disabled={locked}
+          />
+        </Field>
+        <Field label={t('sync.remotePath')}>
+          <Input
+            mono
+            value={editableRemotePath}
+            onChange={(event) => setEditableRemotePath(event.target.value)}
+            disabled={locked}
+          />
+        </Field>
+        <Field label={t('sync.direction')}>
+          <Select
+            value={direction}
+            onChange={setDirection}
+            disabled={locked}
+            options={[
+              { value: 'push', label: t('sync.push') },
+              { value: 'pull', label: t('sync.pull') },
+            ]}
+          />
+        </Field>
+        <Field label={t('sync.conflictPolicy')}>
+          <Select
+            value={conflictPolicy}
+            onChange={setConflictPolicy}
+            disabled={locked}
+            options={[
+              { value: 'overwrite', label: t('sync.overwrite') },
+              { value: 'skip', label: t('sync.skip') },
+              { value: 'rename', label: t('sync.rename') },
+            ]}
+          />
+        </Field>
+      </div>
+      <Checkbox
+        checked={deleteTargetOnly}
+        onCheckedChange={setDeleteTargetOnly}
+        disabled={locked}
+        label={t('sync.deleteTargetOnly')}
+      />
+      {deleteTargetOnly && (
+        <Text as="p" size="xs" tone="danger" className={styles.warning}>
+          {t('sync.deleteWarning')}
+        </Text>
+      )}
+      {store.isPlanning ? (
+        <Row justify="center" className={styles.planning}>
+          <Spinner size="sm" />
+        </Row>
+      ) : plan ? (
+        <PlanPreview plan={plan} />
+      ) : (
+        <Text size="sm" tone="muted">
+          {t('sync.previewHint')}
+        </Text>
+      )}
+    </Dialog>
   );
 };
 

@@ -1,0 +1,70 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.warning {
+  margin: 0;
+  line-height: var(--leading-normal);
+}
+
+.planning {
+  padding: var(--space-6) 0;
+}
+
+.entries {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--row-height) * 8);
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-inset);
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.entry:hover {
+  background: var(--color-bg-hover);
+}
+
+/* Equal badge widths keep the paths in one column. */
+.badge {
+  min-width: calc(var(--space-16) + var(--space-4));
+}
+
+.kindIcon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex-shrink: 0;
+  color: var(--color-text-subtle);
+}
+
+.entryPath {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
