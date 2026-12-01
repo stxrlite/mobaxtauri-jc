@@ -1525,7 +1525,12 @@ async fn write_text_file(path: String, content: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn read_text_file(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("Failed to read file: {e}"))
+    crate::local_fs::read_text_capped(
+        std::path::Path::new(&path),
+        crate::local_fs::MAX_IMPORT_TEXT_BYTES,
+    )
+    .await
+    .map_err(|e| format!("Failed to read file: {e}"))
 }
 
 #[tauri::command]

@@ -200,9 +200,12 @@ impl KnownHostsService {
         path: &str,
     ) -> Result<usize, String> {
         self.ensure_loaded(app_handle).await?;
-        let json = tokio::fs::read_to_string(path)
-            .await
-            .map_err(|error| format!("Failed to read known hosts file: {error}"))?;
+        let json = crate::local_fs::read_text_capped(
+            std::path::Path::new(path),
+            crate::local_fs::MAX_IMPORT_TEXT_BYTES,
+        )
+        .await
+        .map_err(|error| format!("Failed to read known hosts file: {error}"))?;
         let imported = parse_known_hosts(&json)?;
         let mut state = self.state.lock().await;
         let loaded = state.as_mut().ok_or("Known hosts store is locked")?;

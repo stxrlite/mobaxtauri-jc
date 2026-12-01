@@ -158,6 +158,38 @@ pub async fn list_dir(path: &Path) -> Result<LocalListing, String> {
     })
 }
 
+/// Largest text file the import commands read into memory. Backups, SSH
+/// configs, and known-hosts exports are kilobytes; the cap keeps a huge or
+/// endless file (such as a device node) from exhausting memory.
+pub const MAX_IMPORT_TEXT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Read a UTF-8 text file, failing once it exceeds `limit` bytes instead of
+/// buffering the rest.
+pub async fn read_text_capped(path: &Path, limit: u64) -> std::io::Result<String> {
+    use tokio::io::AsyncReadExt;
+    let mut bytes = Vec::new();
+    tokio::fs::File::open(path)
+        .await?
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .await?;
+    if bytes.len() as u64 > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "file is larger than the {} limit",
+                crate::sftp_utils::humanize_bytes(limit)
+            ),
+        ));
+    }
+    String::from_utf8(bytes).map_err(|_| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "file is not valid UTF-8 text",
+        )
+    })
+}
+
 pub async fn create_dir(path: &Path) -> Result<(), String> {
     require_path(path)?;
     tokio::fs::create_dir(path)
@@ -228,7 +260,8 @@ pub async fn remove_many(requests: Vec<LocalRemoveRequest>) -> LocalRemoveManyRe
 #[cfg(test)]
 mod tests {
     use super::{
-        create_dir, list_dir, normalize_lexically, remove, remove_many, rename, LocalRemoveRequest,
+        create_dir, list_dir, normalize_lexically, read_text_capped, remove, remove_many, rename,
+        LocalRemoveRequest,
     };
     use std::path::Path;
 
@@ -301,6 +334,27 @@ mod tests {
             .entries
             .iter()
             .all(|entry| Path::new(&entry.path).parent() == Some(root.as_path())));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn reads_text_up_to_the_limit_only() {
+        let root = temp_root("read-capped");
+        let path = root.join("backup.json");
+        std::fs::write(&path, "0123456789").expect("write file");
+
+        assert_eq!(
+            read_text_capped(&path, 10).await.expect("at the limit"),
+            "0123456789"
+        );
+        let error = read_text_capped(&path, 9)
+            .await
+            .expect_err("over the limit");
+        assert!(error.to_string().contains("larger than"), "{error}");
+
+        std::fs::write(&path, [0xff_u8, 0xfe]).expect("write binary");
+        assert!(read_text_capped(&path, 10).await.is_err());
 
         let _ = std::fs::remove_dir_all(root);
     }
