@@ -4,7 +4,9 @@
 //! servers that run a second factor inside every session (Duo's login_duo),
 //! the SFTP channel waits on that factor too, and the terminal must not wait
 //! with it. SFTP commands look sessions up here and wait for one that is
-//! still opening instead of failing straight away.
+//! still opening instead of failing straight away. On those servers the
+//! open can also be deferred until SFTP is first used, so its Duo approval
+//! comes when the user asks for files rather than at every login.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,11 +14,14 @@ use std::time::Duration;
 use tokio::sync::{watch, Mutex};
 
 pub const SFTP_NOT_FOUND: &str = "SFTP session not found";
+/// Reported for a deferred slot; restart it with `begin_if_deferred`.
+pub const SFTP_DEFERRED: &str = "SFTP opens when first used";
 /// How long an SFTP command waits for a session that is still opening.
 pub const SFTP_READY_WAIT: Duration = Duration::from_secs(90);
 
 enum SftpState<T> {
     Opening,
+    Deferred,
     Ready(Arc<T>),
     Failed(String),
 }
@@ -25,6 +30,7 @@ impl<T> Clone for SftpState<T> {
     fn clone(&self) -> Self {
         match self {
             Self::Opening => Self::Opening,
+            Self::Deferred => Self::Deferred,
             Self::Ready(value) => Self::Ready(Arc::clone(value)),
             Self::Failed(message) => Self::Failed(message.clone()),
         }
@@ -57,6 +63,11 @@ impl<T> SftpOpening<T> {
         let _ = self.sender.send(SftpState::Failed(message.into()));
     }
 
+    /// Leaves the session without SFTP until it is first used.
+    pub fn defer(self) {
+        let _ = self.sender.send(SftpState::Deferred);
+    }
+
     /// Resolves when the session was removed, so the open can stop early.
     pub async fn abandoned(&self) {
         self.sender.closed().await;
@@ -72,6 +83,18 @@ impl<T> SftpRegistry<T> {
             .await
             .insert(session_id.to_string(), receiver);
         SftpOpening { sender }
+    }
+
+    /// Restarts a deferred slot as opening and hands back the open to run;
+    /// `None` when the session is not deferred.
+    pub async fn begin_if_deferred(&self, session_id: &str) -> Option<SftpOpening<T>> {
+        let mut slots = self.slots.lock().await;
+        if !matches!(*slots.get(session_id)?.borrow(), SftpState::Deferred) {
+            return None;
+        }
+        let (sender, receiver) = watch::channel(SftpState::Opening);
+        slots.insert(session_id.to_string(), receiver);
+        Some(SftpOpening { sender })
     }
 
     pub async fn remove(&self, session_id: &str) {
@@ -98,6 +121,7 @@ impl<T> SftpRegistry<T> {
                 match state {
                     SftpState::Ready(value) => return Ok(value),
                     SftpState::Failed(message) => return Err(message),
+                    SftpState::Deferred => return Err(SFTP_DEFERRED.to_string()),
                     SftpState::Opening => {
                         if receiver.changed().await.is_err() {
                             return Err("SFTP stopped before it was ready".to_string());
@@ -164,6 +188,28 @@ mod tests {
         let registry = SftpRegistry::<String>::default();
         drop(registry.begin("s1").await);
         assert!(registry.get("s1").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_deferred_session_opens_on_first_use() {
+        let registry = SftpRegistry::<String>::default();
+        assert!(registry.begin_if_deferred("missing").await.is_none());
+        let opening = registry.begin("s1").await;
+        assert!(
+            registry.begin_if_deferred("s1").await.is_none(),
+            "still opening"
+        );
+        opening.defer();
+        assert_eq!(registry.get("s1").await.unwrap_err(), SFTP_DEFERRED);
+
+        let reopening = registry.begin_if_deferred("s1").await.expect("deferred");
+        assert!(
+            registry.begin_if_deferred("s1").await.is_none(),
+            "only one opener"
+        );
+        reopening.ready("client".to_string());
+        assert_eq!(*registry.get("s1").await.unwrap(), "client");
+        assert!(registry.begin_if_deferred("s1").await.is_none());
     }
 
     #[tokio::test]

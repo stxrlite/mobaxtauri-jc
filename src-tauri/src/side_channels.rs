@@ -3,8 +3,10 @@
 //! The app opens extra channels for SFTP, OS detection, and health metrics.
 //! Servers that run Duo inside every session (`login_duo` as a ForceCommand)
 //! challenge each of those channels again, so a single login raised several
-//! Duo prompts. A session keeps to its shell when the user asked for that,
-//! or once its shell prints a Duo login banner. Extra channels wait a short
+//! Duo prompts. Such a session opens no extra channels on its own: SFTP
+//! waits until the user first uses it (one Duo approval then), and health
+//! polling and OS detection are skipped. That applies when the user set it,
+//! or once the shell prints a Duo login banner. Extra channels wait a short
 //! grace period after the shell opens so the banner can arrive first.
 
 use std::collections::HashMap;
@@ -21,7 +23,7 @@ pub const BANNER_GRACE: Duration = Duration::from_millis(2500);
 pub const BANNER_SCAN_BYTES: usize = 8 * 1024;
 /// Error returned to work that needs an extra channel on such a session.
 pub const SINGLE_CHANNEL_REFUSAL: &str =
-    "This session uses only its terminal because the server asks for Duo on every new channel";
+    "Skipped because the server asks for Duo on every new channel";
 
 #[derive(Clone, Default)]
 pub struct SideChannelPolicy {
