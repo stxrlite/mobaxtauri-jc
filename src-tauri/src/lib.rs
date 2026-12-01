@@ -1499,10 +1499,11 @@ async fn export_app_data_backup(
     exported_at: String,
 ) -> Result<usize, String> {
     let selection = match (session_id, folder_id) {
+        (None, None) => crate::persistence::BackupSelection::All,
         (Some(id), None) => crate::persistence::BackupSelection::Session(id),
         (None, Some(id)) => crate::persistence::BackupSelection::Folder(id),
-        (Some(_), Some(_)) | (None, None) => {
-            return Err("Provide exactly one of sessionId or folderId".to_string())
+        (Some(_), Some(_)) => {
+            return Err("Provide at most one of sessionId or folderId".to_string())
         }
     };
     let document = persistence

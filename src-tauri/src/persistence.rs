@@ -219,22 +219,34 @@ fn strip_transient_session_fields(sessions: &mut [Value]) {
     }
 }
 
-/// What a selective backup export should carry: one session (plus its
-/// parent folder for membership restore) or one folder with all members.
+/// What a backup export should carry: everything, one session (plus its
+/// parent folder for membership restore), or one folder with all members.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BackupSelection {
+    All,
     Session(String),
     Folder(String),
 }
 
+/// The built-in local terminal entry; it is recreated on load, never
+/// exported.
+const LOCAL_SESSION_ID: &str = "local";
+
 /// Reflect the shape `useExportImport.ts` writes for full backups, so the
-/// existing merge import accepts the filtered file unchanged.
+/// existing merge import accepts the file unchanged. Sessions are exported
+/// from the persisted document with secrets and runtime state stripped.
 pub fn build_backup_export(
     document: &AppDataDocument,
     selection: &BackupSelection,
     exported_at: &str,
 ) -> Option<(Value, usize)> {
     let selected_sessions: Vec<Value> = match selection {
+        BackupSelection::All => document
+            .sessions
+            .iter()
+            .filter(|session| session.get("id").and_then(Value::as_str) != Some(LOCAL_SESSION_ID))
+            .cloned()
+            .collect(),
         BackupSelection::Folder(folder_id) => document
             .sessions
             .iter()
@@ -248,11 +260,13 @@ pub fn build_backup_export(
             .cloned()
             .collect(),
     };
-    if selected_sessions.is_empty() {
+    let full = *selection == BackupSelection::All;
+    if selected_sessions.is_empty() && !full {
         return None;
     }
 
     let selected_folders: Vec<Value> = match selection {
+        BackupSelection::All => document.folders.clone(),
         BackupSelection::Folder(folder_id) => document
             .folders
             .iter()
@@ -279,13 +293,16 @@ pub fn build_backup_export(
     let mut sessions = selected_sessions;
     strip_transient_session_fields(&mut sessions);
 
-    let export = serde_json::json!({
+    let mut export = serde_json::json!({
         "version": 1,
         "app": "mobaxtauri",
         "exportedAt": exported_at,
         "sessions": sessions,
         "folders": selected_folders,
     });
+    if full {
+        export["snippets"] = Value::Array(document.snippets.clone());
+    }
     Some((export, sessions.len()))
 }
 
@@ -491,6 +508,57 @@ mod tests {
         let folders = export["folders"].as_array().expect("folders array");
         assert_eq!(folders.len(), 1);
         assert_eq!(folders[0]["id"].as_str(), Some("f1"));
+    }
+
+    #[test]
+    fn full_selection_exports_everything_without_secrets() {
+        let mut doc = sample_document();
+        doc.sessions.insert(
+            0,
+            json!({ "id": "local", "name": "Local Terminal", "type": "local" }),
+        );
+        doc.snippets = vec![json!({ "id": "n1", "name": "uptime", "command": "uptime" })];
+
+        let (export, count) =
+            build_backup_export(&doc, &BackupSelection::All, "2026-01-01T00:00:00.000Z")
+                .expect("full backups always export");
+
+        assert_eq!(count, 3);
+        let sessions = export["sessions"].as_array().expect("sessions array");
+        assert!(sessions.iter().all(|session| session["id"] != "local"));
+        assert!(sessions
+            .iter()
+            .all(|session| session.get("password").is_none()
+                && session.get("status").is_none()
+                && session.get("healthHistory").is_none()));
+        assert_eq!(export["folders"], json!([{ "id": "f1", "name": "Prod" }]));
+        assert_eq!(export["snippets"][0]["id"], "n1");
+        assert_eq!(export["app"], "mobaxtauri");
+        assert_eq!(export["version"], 1);
+    }
+
+    #[test]
+    fn full_selection_of_an_empty_document_is_still_a_backup() {
+        let (export, count) = build_backup_export(
+            &document(4),
+            &BackupSelection::All,
+            "2026-01-01T00:00:00.000Z",
+        )
+        .expect("full backups always export");
+        assert_eq!(count, 0);
+        assert_eq!(export["sessions"], json!([]));
+        assert_eq!(export["snippets"], json!([]));
+    }
+
+    #[test]
+    fn selective_exports_leave_snippets_out() {
+        let (export, _) = build_backup_export(
+            &sample_document(),
+            &BackupSelection::Session("s3".to_string()),
+            "2026-01-01T00:00:00.000Z",
+        )
+        .expect("selection must match a session");
+        assert!(export.get("snippets").is_none());
     }
 
     #[test]
