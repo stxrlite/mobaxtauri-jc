@@ -685,6 +685,15 @@ async fn ssh_detach_window(
     Ok(())
 }
 
+/// Label of the window created from `tauri.conf.json`; closing it quits.
+const MAIN_WINDOW_LABEL: &str = "main";
+
+/// Only the main window's close quits the app, so only it asks first while
+/// SSH sessions are live. A pop-out window closes without touching the rest.
+fn close_needs_confirmation(window_label: &str, live_sessions: bool) -> bool {
+    live_sessions && window_label == MAIN_WINDOW_LABEL
+}
+
 /// Stable, window-label-safe identifier for a detached session.
 fn detached_window_label(session_id: &str) -> String {
     let suffix: String = session_id
@@ -1620,10 +1629,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        // Closing the window while SSH sessions are live would silently
+        // Closing the main window while SSH sessions are live would silently
         // drop them. The backend owns that policy: block the close and let
-        // the frontend ask for confirmation, then quit through the
-        // `quit_app` command.
+        // the main window ask for confirmation, then quit through the
+        // `quit_app` command. Pop-out windows close on their own.
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
@@ -1631,10 +1640,10 @@ pub fn run() {
                     .state::<AppState>()
                     .ssh_sessions
                     .has_active_sessions_now();
-                if active {
+                if close_needs_confirmation(window.label(), active) {
                     log::info!("Close requested with live SSH sessions; asking for confirmation");
                     api.prevent_close();
-                    let _ = window.emit("app-close-requested", ());
+                    let _ = window.emit_to(window.label(), "app-close-requested", ());
                 }
             }
         })
@@ -1724,8 +1733,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::detached_window_label;
     use super::sftp_utils::join_sftp_path;
+    use super::{close_needs_confirmation, detached_window_label};
 
     #[test]
     fn test_join_sftp_path_integration() {
@@ -1743,5 +1752,13 @@ mod tests {
         assert!(detached_window_label("a:b/c\\d")
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'));
+    }
+
+    #[test]
+    fn only_the_main_window_asks_before_closing_live_sessions() {
+        assert!(close_needs_confirmation("main", true));
+        assert!(!close_needs_confirmation("main", false));
+        let pop_out = detached_window_label("cfg-1::instance-1");
+        assert!(!close_needs_confirmation(&pop_out, true));
     }
 }
