@@ -46,16 +46,25 @@ export function normalizeActivePaneIndex(candidate: unknown, paneCount: number):
   return isIndex(candidate, paneCount) ? candidate : 0;
 }
 
+/** Keeps the panes on open tabs without changing the layout: a newly
+ * active tab that is not on screen takes the pane of the tab that was
+ * active before (or the last pane), and only fills a pane that a closed tab
+ * left empty. Opening a connection therefore opens a tab, not a split; the
+ * layout controls are what add panes. */
 export function normalizeRuntimePanes(
   current: readonly string[],
   openTabs: readonly string[],
   activeSessionId: string | null,
+  previousActiveId: string | null = null,
 ): string[] {
   const open = new Set(openTabs);
+  const slots = Math.min(new Set(current).size, MAX_WORKSPACE_PANES);
   const next = [...new Set(current.filter((id) => open.has(id)))].slice(0, MAX_WORKSPACE_PANES);
   const active = activeSessionId && open.has(activeSessionId) ? activeSessionId : null;
   if (active && !next.includes(active)) {
-    if (next.length < MAX_WORKSPACE_PANES) next.push(active);
+    const previousPane = previousActiveId ? next.indexOf(previousActiveId) : -1;
+    if (previousPane >= 0) next[previousPane] = active;
+    else if (next.length < slots || next.length === 0) next.push(active);
     else next[next.length - 1] = active;
   }
   if (next.length === 0 && openTabs.length > 0) next.push(openTabs[0]);

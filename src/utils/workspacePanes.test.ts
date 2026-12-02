@@ -34,7 +34,6 @@ describe('workspacePanes', () => {
   });
 
   it('keeps runtime panes aligned with open tabs and the active session', () => {
-    expect(normalizeRuntimePanes(['a', 'b'], ['a', 'b', 'c'], 'c')).toEqual(['a', 'b', 'c']);
     expect(normalizeRuntimePanes(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'e'], 'e')).toEqual([
       'a',
       'b',
@@ -43,6 +42,18 @@ describe('workspacePanes', () => {
     ]);
     expect(normalizeRuntimePanes(['gone'], ['a'], 'a')).toEqual(['a']);
     expect(normalizeRuntimePanes([], [], null)).toEqual([]);
+    expect(normalizeRuntimePanes([], ['a'], 'a')).toEqual(['a']);
+  });
+
+  it('opens a new tab in place instead of splitting', () => {
+    expect(normalizeRuntimePanes(['a'], ['a', 'b'], 'b', 'a')).toEqual(['b']);
+    expect(normalizeRuntimePanes(['a', 'b'], ['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'b']);
+    expect(normalizeRuntimePanes(['a', 'b'], ['a', 'b', 'c'], 'c')).toEqual(['a', 'c']);
+  });
+
+  it('fills the pane a closed tab left empty', () => {
+    expect(normalizeRuntimePanes(['a', 'b'], ['a', 'c'], 'c', 'b')).toEqual(['a', 'c']);
+    expect(normalizeRuntimePanes(['a', 'b'], ['a'], 'a', 'b')).toEqual(['a']);
   });
 
   it('normalizes the pane layout mode', () => {

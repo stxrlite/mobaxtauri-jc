@@ -483,9 +483,10 @@ function App() {
   // renders the sync rather than scheduling an effect, so a closed tab never
   // leaves a stale pane for a frame.
   if (paneSyncSource.openTabs !== openTabs || paneSyncSource.activeSessionId !== activeSessionId) {
+    const previousActiveId = paneSyncSource.activeSessionId;
     setPaneSyncSource({ openTabs, activeSessionId });
     setPaneSessionIds((current) => {
-      const next = normalizeRuntimePanes(current, openTabs, activeSessionId);
+      const next = normalizeRuntimePanes(current, openTabs, activeSessionId, previousActiveId);
       if (next.length === current.length && next.every((id, index) => id === current[index])) {
         return current;
       }
