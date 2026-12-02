@@ -285,7 +285,7 @@ export const id: Record<TranslationKey, string> = {
   'sidebar.activateSession': 'Aktifkan sesi {name}',
   'sidebar.connectSession': 'Hubungkan sesi {name}',
   'sidebar.noSshSession': 'Tidak ada sesi SSH',
-  'sidebar.newConnectionHint': 'klik dua kali; Ctrl/Cmd+klik dua kali untuk koneksi baru',
+  'sidebar.newConnectionHint': 'klik dua kali atau Enter untuk membuka tab baru',
   'dashboard.port': 'Port',
   'dashboard.welcome': 'Selamat datang kembali',
   'dashboard.subtitle': 'Kelola infrastruktur, koneksi, dan snippet Anda dari satu tempat.',

@@ -157,15 +157,17 @@ const SessionItem: React.FC<SessionItemProps> = ({
         data-session-folder={folderId ?? ''}
         onContextMenu={(e) => onContextMenu(e, session.id, session.name)}
         onPointerDown={(e) => onPointerDown(e, session.id, session.name)}
-        onDoubleClick={(event) => {
-          if (event.ctrlKey || event.metaKey) onOpenNew();
-          else onOpen();
+        // A click switches to the session's open tab; a double-click always
+        // opens one more.
+        onClick={() => {
+          if (isOpen) onOpen();
         }}
+        onDoubleClick={onOpenNew}
         tabIndex={0}
         role="button"
         aria-label={`${isOpen ? t('sidebar.activateSession', { name: session.name }) : t('sidebar.connectSession', { name: session.name })} (${t('sidebar.newConnectionHint')})`}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onOpen();
+          if (e.key === 'Enter') onOpenNew();
         }}
       >
         <span className={styles.osIcon}>

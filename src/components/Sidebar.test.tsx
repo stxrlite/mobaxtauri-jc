@@ -115,6 +115,28 @@ describe('Sidebar', () => {
     expect(screen.getByRole('tabpanel', { name: 'Sessions' })).toBeInTheDocument();
   });
 
+  it('switches to an open session on click and opens a new tab on double-click', () => {
+    render(<Sidebar {...sidebarProps()} />);
+
+    const web = screen.getByRole('button', { name: /^Activate session web-01/ });
+    fireEvent.click(web);
+    expect(storeActions.openConfig).toHaveBeenCalledWith('web');
+
+    fireEvent.doubleClick(web);
+    expect(storeActions.openNewInstance).toHaveBeenCalledWith('web');
+  });
+
+  it('leaves a closed session alone on a single click', () => {
+    render(<Sidebar {...sidebarProps()} />);
+
+    const db = screen.getByRole('button', { name: /^Connect session db-01/ });
+    fireEvent.click(db);
+    expect(storeActions.openConfig).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(db, { key: 'Enter' });
+    expect(storeActions.openNewInstance).toHaveBeenCalledWith('db');
+  });
+
   it('toggles a folder and animates its sessions out when collapsed', async () => {
     const props = sidebarProps();
     const { rerender } = render(<Sidebar {...props} />);

@@ -287,7 +287,7 @@ export const en = {
   'sidebar.activateSession': 'Activate session {name}',
   'sidebar.connectSession': 'Connect session {name}',
   'sidebar.noSshSession': 'No SSH session',
-  'sidebar.newConnectionHint': 'double-click; Ctrl/Cmd+double-click for a new connection',
+  'sidebar.newConnectionHint': 'double-click or Enter to open a new tab',
   'dashboard.port': 'Port',
   'dashboard.welcome': 'Welcome back',
   'dashboard.subtitle': 'Manage your infrastructure, connections, and snippets from one place.',
