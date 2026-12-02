@@ -82,6 +82,31 @@ describe('session instances', () => {
     expect(state.openTabs).toEqual(['local']);
   });
 
+  it('opens more than one Local Terminal tab', () => {
+    useSessionStore.getState().openNewInstance('local');
+
+    const state = useSessionStore.getState();
+    const instance = state.sessions.find((session) => session.configId === 'local');
+    expect(instance?.type).toBe('local');
+    expect(state.openTabs).toEqual(['local', instance?.id]);
+    expect(state.activeSessionId).toBe(instance?.id);
+  });
+
+  it('ends the shell of a Local Terminal tab when it closes', () => {
+    const invokeMock = (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: ReturnType<typeof vi.fn> } }
+    ).__TAURI_INTERNALS__.invoke;
+    invokeMock.mockClear();
+
+    useSessionStore.getState().closeTab('local');
+
+    const closed = invokeMock.mock.calls.some(
+      ([command, args]) =>
+        command === 'local_shell_close' && (args as { sessionId: string }).sessionId === 'local',
+    );
+    expect(closed).toBe(true);
+  });
+
   it('detaches a tab without disconnecting or forgetting the session', () => {
     const invokeMock = (
       window as unknown as { __TAURI_INTERNALS__: { invoke: ReturnType<typeof vi.fn> } }

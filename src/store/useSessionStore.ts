@@ -90,15 +90,16 @@ const createSessionInstance = (config: Session): Session => ({
 });
 
 /** The terminal unmount path cannot disconnect a row that was already
- * removed from the store, so close/delete paths disconnect first. */
-const disconnectSshInstances = (sessions: Session[], ids: Iterable<string>) => {
+ * removed from the store, so close/delete paths disconnect first: SSH
+ * sessions, and the shells of Local Terminal tabs. */
+const disconnectInstances = (sessions: Session[], ids: Iterable<string>) => {
   const targets = new Set(ids);
   for (const session of sessions) {
-    if (targets.has(session.id) && session.type === 'ssh') {
-      invoke('ssh_disconnect', { sessionId: session.id }).catch((error: unknown) => {
-        console.warn(`[STORE] Failed to disconnect ${session.id}:`, error);
-      });
-    }
+    if (!targets.has(session.id)) continue;
+    const command = session.type === 'ssh' ? 'ssh_disconnect' : 'local_shell_close';
+    invoke(command, { sessionId: session.id }).catch((error: unknown) => {
+      console.warn(`[STORE] Failed to disconnect ${session.id}:`, error);
+    });
   }
 };
 
@@ -308,7 +309,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         .map((session) => session.id),
     );
     configuredInstances.add(id);
-    disconnectSshInstances(current.sessions, configuredInstances);
+    disconnectInstances(current.sessions, configuredInstances);
     set((state) => {
       const removedIds = new Set(
         state.sessions
@@ -448,7 +449,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       const tab = state.sessions.find((session) => session.id === tabId);
       return tab ? sessionBelongsToConfig(tab, configId) : false;
     });
-    if (!config || config.type === 'local' || !alreadyOpen) {
+    if (!config || !alreadyOpen) {
       get().openConfig(configId);
       return;
     }
@@ -503,7 +504,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   closeTab: (id) => {
     const state = get();
-    disconnectSshInstances(state.sessions, [id]);
+    disconnectInstances(state.sessions, [id]);
     const idx = state.openTabs.indexOf(id);
     const newTabs = state.openTabs.filter((t) => t !== id);
 
@@ -690,7 +691,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     const paneLayout = normalizePaneLayout(workspace.paneLayout, paneIndices.length);
     const paneSplitRatios = normalizePaneSplitRatios(workspace.paneSplitRatios);
 
-    disconnectSshInstances(
+    disconnectInstances(
       state.sessions,
       state.sessions
         .filter((session) => session.ephemeral && !tabs.includes(session.id))
