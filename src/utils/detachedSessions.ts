@@ -24,3 +24,29 @@ export const markPendingAttach = (sessionId: string): void => {
 
 /** True once per pending attach; consumes the flag. */
 export const consumePendingAttach = (sessionId: string): boolean => pendingAttach.delete(sessionId);
+
+const scheduledDisconnects = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Run `disconnect` once the current task ends, unless the same session
+ * mounts again first. React remounts every effect once in development, and
+ * that remount must keep the live session instead of dropping it. */
+export const scheduleDisconnect = (sessionId: string, disconnect: () => void): void => {
+  cancelScheduledDisconnect(sessionId);
+  scheduledDisconnects.set(
+    sessionId,
+    setTimeout(() => {
+      scheduledDisconnects.delete(sessionId);
+      disconnect();
+    }, 0),
+  );
+};
+
+/** True when a disconnect was pending and is now cancelled: the session
+ * just unmounted in this window and is still live. */
+export const cancelScheduledDisconnect = (sessionId: string): boolean => {
+  const timer = scheduledDisconnects.get(sessionId);
+  if (timer === undefined) return false;
+  clearTimeout(timer);
+  scheduledDisconnects.delete(sessionId);
+  return true;
+};

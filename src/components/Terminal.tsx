@@ -35,7 +35,12 @@ import { isMacPlatform, terminalClipboardAction } from '../utils/terminalClipboa
 import { resetDuoSftpNotice } from '../utils/duoSftpNotice';
 import { loadReconnectSettings, reconnectDelayMs } from '../utils/reconnectPolicy';
 import type { WorkspacePaneLayout } from '../utils/workspacePanes';
-import { consumeDetached, consumePendingAttach } from '../utils/detachedSessions';
+import {
+  cancelScheduledDisconnect,
+  consumeDetached,
+  consumePendingAttach,
+  scheduleDisconnect,
+} from '../utils/detachedSessions';
 import {
   DEFAULT_PANE_SPLIT_RATIOS,
   MAX_PANE_RATIO,
@@ -1054,8 +1059,12 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       if (disposed) unlistenDataRef.current();
     };
 
+    // A disconnect still pending from this window means the terminal just
+    // unmounted and mounted again (React does this once in development):
+    // the session is live, so attach to it like a pop-out or docked tab.
+    const remounted = cancelScheduledDisconnect(sessionId);
     if (session?.type === 'ssh') {
-      const attachOnMount = attachOnly || consumePendingAttach(sessionId);
+      const attachOnMount = consumePendingAttach(sessionId) || attachOnly || remounted;
       void setupListeners()
         .then(async () => {
           if (disposed) {
@@ -1269,11 +1278,14 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       cancelAutoReconnect();
 
       // Disconnect SSH when tab is closed, unless the terminal moved into a
-      // detached window, which keeps the backend session alive.
+      // detached window, which keeps the backend session alive, or mounts
+      // again right away.
       const sess = getSession();
       if (sess?.type === 'ssh' && !consumeDetached(sessionId)) {
-        invoke('ssh_auth_cancel', { sessionId }).catch(() => {});
-        invoke('ssh_disconnect', { sessionId }).catch(() => {});
+        scheduleDisconnect(sessionId, () => {
+          invoke('ssh_auth_cancel', { sessionId }).catch(() => {});
+          invoke('ssh_disconnect', { sessionId }).catch(() => {});
+        });
       }
 
       cursorTrailRef.current?.dispose();
