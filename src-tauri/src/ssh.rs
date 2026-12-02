@@ -467,6 +467,7 @@ impl SshSession {
             session_id.clone(),
             terminal_output_rx,
             log_writer,
+            true,
         );
         let prompt_app_handle = app_handle.clone();
         let prompt_session_id = session_id.clone();
@@ -774,12 +775,17 @@ fn describe_auth_failure(
     }
 }
 
-fn spawn_terminal_output<R: Runtime>(
+/// Forwards shell output to the session's terminal on `ssh-data-<id>`. The
+/// task ends once the sender is dropped and everything has been emitted.
+/// `scan_for_duo` watches early output for a Duo login banner, which only
+/// an SSH server prints.
+pub(crate) fn spawn_terminal_output<R: Runtime>(
     app_handle: AppHandle<R>,
     session_id: String,
     mut receiver: mpsc::UnboundedReceiver<Vec<u8>>,
     mut log_writer: Option<SessionLogWriter>,
-) {
+    scan_for_duo: bool,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let event_name = format!("ssh-data-{session_id}");
         // Shell output counts as activity for the idle-session close; the
@@ -790,6 +796,7 @@ fn spawn_terminal_output<R: Runtime>(
         // Duo inside every session must not get extra channels.
         let side_channels = app_handle
             .try_state::<crate::AppState>()
+            .filter(|_| scan_for_duo)
             .map(|state| state.side_channels.clone());
         // Kept so a pop-out window or docked tab can show the history.
         let replay = app_handle
@@ -860,7 +867,7 @@ fn spawn_terminal_output<R: Runtime>(
                 log::warn!("Failed to close session log for {session_id}: {error}");
             }
         }
-    });
+    })
 }
 
 /// Joins a freshly received chunk with carried bytes plus whatever is

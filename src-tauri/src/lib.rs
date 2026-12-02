@@ -7,6 +7,7 @@ pub mod known_hosts;
 #[cfg(any(target_os = "linux", test))]
 mod linux_graphics;
 pub mod local_fs;
+pub mod local_shell;
 mod logging;
 mod persistence;
 pub mod port_forward;
@@ -65,6 +66,8 @@ pub struct AppState {
     pub side_channels: crate::side_channels::SideChannelPolicy,
     /// Recent shell output, replayed when a terminal attaches to a session.
     pub terminal_replay: crate::terminal_replay::TerminalReplay,
+    /// Shells running in Local Terminal tabs.
+    pub local_shells: crate::local_shell::LocalShells,
 }
 
 #[tauri::command]
@@ -655,6 +658,82 @@ async fn ssh_is_connected(state: State<'_, AppState>, session_id: String) -> Res
         .connection_handle(&session_id)
         .await
         .is_ok())
+}
+
+/// Starts the shell of a Local Terminal tab; false when it was already
+/// running (the tab mounted again), in which case the tab replays its
+/// history instead. Output arrives on `ssh-data-<sessionId>`, and a shell
+/// that exits by itself is reported like a closed SSH session.
+#[tauri::command]
+async fn local_shell_open(
+    app_handle: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<bool, String> {
+    let shells = state.local_shells.clone();
+    let id = session_id.clone();
+    let opened = tokio::task::spawn_blocking(move || shells.open(&id, cols, rows))
+        .await
+        .map_err(|error| format!("Could not start a shell: {error}"))??;
+    let crate::local_shell::Opened::Started { output, ended } = opened else {
+        return Ok(false);
+    };
+    let output_done = crate::ssh::spawn_terminal_output(
+        app_handle.clone(),
+        session_id.clone(),
+        output,
+        None,
+        false,
+    );
+    tokio::spawn(async move {
+        let end = ended.await;
+        // Report the exit after the last output reached the terminal.
+        let _ = output_done.await;
+        if end == Ok(crate::local_shell::ShellEnd::Exited) {
+            emit_ssh_session_state(
+                &app_handle,
+                session_id,
+                SshSessionStatus::Disconnected,
+                Some("The shell exited".to_string()),
+                Some(SshDisconnectReason::RemoteEof),
+            );
+        }
+    });
+    Ok(true)
+}
+
+#[tauri::command]
+async fn local_shell_write(
+    state: State<'_, AppState>,
+    session_id: String,
+    data: String,
+) -> Result<(), String> {
+    let shells = state.local_shells.clone();
+    tokio::task::spawn_blocking(move || shells.write(&session_id, data.as_bytes()))
+        .await
+        .map_err(|error| format!("Send failed: {error}"))?
+}
+
+#[tauri::command]
+async fn local_shell_resize(
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    state.local_shells.resize(&session_id, cols, rows)
+}
+
+#[tauri::command]
+async fn local_shell_close(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
+    state.terminal_replay.remove(&session_id);
+    let shells = state.local_shells.clone();
+    tokio::task::spawn_blocking(move || shells.close(&session_id))
+        .await
+        .map_err(|error| format!("Could not close the shell: {error}"))?;
+    Ok(())
 }
 
 /// Recent output of a live session, for a terminal that attaches to it.
@@ -1630,6 +1709,7 @@ pub fn run() {
             diagnostics: crate::diagnostics::DiagnosticsService::default(),
             side_channels: Default::default(),
             terminal_replay: Default::default(),
+            local_shells: Default::default(),
         })
         .manage(PersistenceService::default())
         .manage(CredentialService::default())
@@ -1695,6 +1775,10 @@ pub fn run() {
             ssh_is_connected,
             ssh_detach_window,
             ssh_terminal_replay,
+            local_shell_open,
+            local_shell_write,
+            local_shell_resize,
+            local_shell_close,
             ssh_diagnostics,
             ssh_resize,
             sftp_list_dir,
