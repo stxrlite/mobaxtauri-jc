@@ -195,19 +195,19 @@ function App() {
 
   // A detached window can hand its session back; reopen the tab and let the
   // mounting terminal attach to the live backend session.
+  // Cleanups chain onto the pending registration: React cleans up effects
+  // once right away in development, before `listen` resolves, and a missed
+  // cleanup leaves a second listener (two dialogs for one close).
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    listen<string>('detached-dock', (event) => {
+    const unlisten = listen<string>('detached-dock', (event) => {
       const sessionId = event.payload;
       const state = useSessionStore.getState();
       if (!state.sessions.some((entry) => entry.id === sessionId)) return;
       markPendingAttach(sessionId);
       state.openTab(sessionId);
-    }).then((dispose) => {
-      unlisten = dispose;
     });
     return () => {
-      unlisten?.();
+      void unlisten.then((dispose) => dispose());
     };
   }, []);
 
@@ -386,8 +386,7 @@ function App() {
   // this event; confirm before quitting so sessions are not dropped silently.
   useEffect(() => {
     let dialogOpen = false;
-    let unlisten: (() => void) | null = null;
-    listen('app-close-requested', async () => {
+    const unlisten = listen('app-close-requested', async () => {
       if (dialogOpen) return;
       dialogOpen = true;
       try {
@@ -405,11 +404,9 @@ function App() {
       } finally {
         dialogOpen = false;
       }
-    }).then((dispose) => {
-      unlisten = dispose;
     });
     return () => {
-      unlisten?.();
+      void unlisten.then((dispose) => dispose());
     };
   }, [t]);
 

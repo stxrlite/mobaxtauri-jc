@@ -75,41 +75,38 @@ const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }
   }, [session]);
 
   useEffect(() => {
-    const win = getCurrentWebviewWindow();
-    let unlisten: (() => void) | null = null;
-    win
-      .onCloseRequested(async (event) => {
-        if (dockingRef.current) return;
-        const current = useSessionStore.getState().sessions.find((entry) => entry.id === sessionId);
-        if (current?.status === 'connected') {
-          const labels = {
-            yes: t('terminal.dockBack'),
-            no: t('terminal.disconnect'),
-            cancel: t('common.cancel'),
-          };
-          const result = await message(t('terminal.popOutCloseMessage', { name: current.name }), {
-            title: t('terminal.popOutCloseTitle'),
-            kind: 'warning',
-            buttons: labels,
-          }).catch(() => 'Cancel');
-          const choice = popOutCloseChoice(result, labels);
-          if (choice === 'stay') {
-            event.preventDefault();
-            return;
-          }
-          if (choice === 'dock') {
-            dockingRef.current = true;
-            await emit('detached-dock', sessionId);
-            return;
-          }
+    // The cleanup chains onto the pending registration: React cleans up
+    // effects once right away in development, and a missed cleanup left a
+    // second listener that asked the close question twice.
+    const unlisten = getCurrentWebviewWindow().onCloseRequested(async (event) => {
+      if (dockingRef.current) return;
+      const current = useSessionStore.getState().sessions.find((entry) => entry.id === sessionId);
+      if (current?.status === 'connected') {
+        const labels = {
+          yes: t('terminal.dockBack'),
+          no: t('terminal.disconnect'),
+          cancel: t('common.cancel'),
+        };
+        const result = await message(t('terminal.popOutCloseMessage', { name: current.name }), {
+          title: t('terminal.popOutCloseTitle'),
+          kind: 'warning',
+          buttons: labels,
+        }).catch(() => 'Cancel');
+        const choice = popOutCloseChoice(result, labels);
+        if (choice === 'stay') {
+          event.preventDefault();
+          return;
         }
-        await invoke('ssh_disconnect', { sessionId }).catch(() => {});
-      })
-      .then((dispose) => {
-        unlisten = dispose;
-      });
+        if (choice === 'dock') {
+          dockingRef.current = true;
+          await emit('detached-dock', sessionId);
+          return;
+        }
+      }
+      await invoke('ssh_disconnect', { sessionId }).catch(() => {});
+    });
     return () => {
-      unlisten?.();
+      void unlisten.then((dispose) => dispose());
     };
   }, [sessionId, t]);
 
