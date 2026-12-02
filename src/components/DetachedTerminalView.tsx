@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
+import { message } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { TerminalInstance } from './Terminal';
 import { useSessionStore, type SessionStatus } from '../store/useSessionStore';
 import { useTranslation } from '../store/useLocaleStore';
 import type { TranslationKey } from '../i18n/en';
+import { popOutCloseChoice } from '../utils/popOutClose';
 import { Button, Spinner, StatusDot, Text, type StatusDotState } from '../ui';
 import styles from './DetachedTerminalView.module.css';
 
@@ -22,8 +24,8 @@ const STATUS_DOT: Record<SessionStatus, { state: StatusDotState; label: Translat
 
 /**
  * Root of a pop-out window. The backend session is already connected, so the
- * terminal attaches instead of connecting. Closing the window disconnects the
- * session; "Dock back" hands it to the main window instead.
+ * terminal attaches instead of connecting. "Dock back" hands it to the main
+ * window; closing the window asks whether to dock it back or disconnect it.
  */
 const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }) => {
   const { t } = useTranslation();
@@ -76,8 +78,31 @@ const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }
     const win = getCurrentWebviewWindow();
     let unlisten: (() => void) | null = null;
     win
-      .onCloseRequested(async () => {
+      .onCloseRequested(async (event) => {
         if (dockingRef.current) return;
+        const current = useSessionStore.getState().sessions.find((entry) => entry.id === sessionId);
+        if (current?.status === 'connected') {
+          const labels = {
+            yes: t('terminal.dockBack'),
+            no: t('terminal.disconnect'),
+            cancel: t('common.cancel'),
+          };
+          const result = await message(t('terminal.popOutCloseMessage', { name: current.name }), {
+            title: t('terminal.popOutCloseTitle'),
+            kind: 'warning',
+            buttons: labels,
+          }).catch(() => 'Cancel');
+          const choice = popOutCloseChoice(result, labels);
+          if (choice === 'stay') {
+            event.preventDefault();
+            return;
+          }
+          if (choice === 'dock') {
+            dockingRef.current = true;
+            await emit('detached-dock', sessionId);
+            return;
+          }
+        }
         await invoke('ssh_disconnect', { sessionId }).catch(() => {});
       })
       .then((dispose) => {
@@ -86,7 +111,7 @@ const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }
     return () => {
       unlisten?.();
     };
-  }, [sessionId]);
+  }, [sessionId, t]);
 
   const dockBack = useCallback(async () => {
     dockingRef.current = true;

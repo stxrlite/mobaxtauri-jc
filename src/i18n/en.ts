@@ -195,6 +195,10 @@ export const en = {
   'terminal.resizeColumnsDivider': 'Drag to resize pane columns',
   'terminal.resizeRowsDivider': 'Drag to resize pane rows',
   'terminal.dockBack': 'Dock back',
+  'terminal.disconnect': 'Disconnect',
+  'terminal.popOutCloseTitle': 'Close window',
+  'terminal.popOutCloseMessage':
+    '"{name}" is still connected. Dock it back into the main window, or disconnect it?',
   'terminal.detachedLoading': 'Loading detached session...',
   'terminal.status.connected': 'Connected',
   'terminal.status.connecting': 'Connecting',

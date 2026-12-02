@@ -193,6 +193,10 @@ export const id: Record<TranslationKey, string> = {
   'terminal.resizeColumnsDivider': 'Geser untuk mengatur lebar panel',
   'terminal.resizeRowsDivider': 'Geser untuk mengatur tinggi panel',
   'terminal.dockBack': 'Kembali ke jendela utama',
+  'terminal.disconnect': 'Putuskan',
+  'terminal.popOutCloseTitle': 'Tutup jendela',
+  'terminal.popOutCloseMessage':
+    '"{name}" masih terhubung. Kembalikan ke jendela utama, atau putuskan koneksinya?',
   'terminal.detachedLoading': 'Memuat sesi terpisah...',
   'terminal.status.connected': 'Terhubung',
   'terminal.status.connecting': 'Menghubungkan',
