@@ -791,6 +791,14 @@ fn spawn_terminal_output<R: Runtime>(
         let side_channels = app_handle
             .try_state::<crate::AppState>()
             .map(|state| state.side_channels.clone());
+        // Kept so a pop-out window or docked tab can show the history.
+        let replay = app_handle
+            .try_state::<crate::AppState>()
+            .map(|state| state.terminal_replay.clone());
+        let chunk = |data: String| match replay.as_ref() {
+            Some(replay) => replay.record(&session_id, data),
+            None => crate::terminal_replay::TerminalChunk { seq: 0, data },
+        };
         let mut banner_scan = String::new();
         // A chunk boundary can split a multi-byte UTF-8 character; the
         // incomplete tail is carried into the next batch instead of being
@@ -834,7 +842,7 @@ fn spawn_terminal_output<R: Runtime>(
                     log::warn!("Failed to write session log for {session_id}: {error}");
                 }
             }
-            if let Err(error) = app_handle.emit(&event_name, payload) {
+            if let Err(error) = app_handle.emit(&event_name, chunk(payload)) {
                 log::warn!("Failed to emit terminal output for {session_id}: {error}");
             }
         }
@@ -844,7 +852,7 @@ fn spawn_terminal_output<R: Runtime>(
             if let Some(writer) = log_writer.as_mut() {
                 let _ = writer.write_bytes(payload.as_bytes()).await;
             }
-            let _ = app_handle.emit(&event_name, payload);
+            let _ = app_handle.emit(&event_name, chunk(payload));
         }
         // The channel is gone, so the session is over: seal the log file.
         if let Some(writer) = log_writer.as_mut() {

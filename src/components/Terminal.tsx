@@ -22,6 +22,7 @@ import {
   type SshConnectRequest,
   type SshHostKeyEvent,
   type SshSessionStateEvent,
+  type TerminalChunk,
 } from '../types/ssh';
 import HostKeyModal from './HostKeyModal';
 import SshAuthPromptModal, { type AuthWaitKind } from './SshAuthPromptModal';
@@ -977,23 +978,56 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
     );
 
     // ── Welcome banner ─────────────────────────────────────
-    term.writeln(`\x1b[38;5;81m● MobaxTauri\x1b[0m v0.15.0`);
-    if (session?.type === 'ssh') {
-      term.writeln(
-        `  Session: \x1b[32m${session.name}\x1b[0m  → \x1b[36m${session.user}@${session.host}:${session.port || 22}\x1b[0m`,
-      );
-    } else {
-      term.writeln(
-        `  ${t('terminal.session')}: \x1b[32m${session?.name || t('terminal.localTerminal')}\x1b[0m`,
-      );
-    }
-    term.writeln('');
+    const writeBanner = () => {
+      term.writeln(`\x1b[38;5;81m● MobaxTauri\x1b[0m v0.15.0`);
+      if (session?.type === 'ssh') {
+        term.writeln(
+          `  Session: \x1b[32m${session.name}\x1b[0m  → \x1b[36m${session.user}@${session.host}:${session.port || 22}\x1b[0m`,
+        );
+      } else {
+        term.writeln(
+          `  ${t('terminal.session')}: \x1b[32m${session?.name || t('terminal.localTerminal')}\x1b[0m`,
+        );
+      }
+      term.writeln('');
+    };
+
+    // A pop-out window or docked-back tab attaches to its live session. So
+    // does a terminal whose disconnect from this window is still pending:
+    // it just unmounted and mounted again (React does this once in
+    // development).
+    const remounted = cancelScheduledDisconnect(sessionId);
+    const attachOnMount =
+      session?.type === 'ssh' && (consumePendingAttach(sessionId) || attachOnly || remounted);
+    if (!attachOnMount) writeBanner();
+
+    // While attaching, live output waits until the session's history is
+    // replayed, then skips chunks the replay already holds.
+    let heldOutput: TerminalChunk[] | null = attachOnMount ? [] : null;
+    let replayedThrough = 0;
+    const receiveOutput = (chunk: TerminalChunk) => {
+      if (heldOutput) {
+        heldOutput.push(chunk);
+        return;
+      }
+      if (chunk.seq <= replayedThrough) return;
+      queueOutput(chunk.data);
+    };
+    const releaseOutput = (replay?: TerminalChunk) => {
+      const held = heldOutput ?? [];
+      heldOutput = null;
+      if (replay) {
+        replayedThrough = replay.seq;
+        if (replay.data) queueOutput(replay.data);
+      }
+      held.forEach(receiveOutput);
+    };
 
     // ── SSH data listener (from backend) ───────────────────
     const setupListeners = async () => {
       const [unData, unState, unHostKey, unAuthPrompt, unSingleChannel] = await Promise.all([
-        listen<string>(`ssh-data-${sessionId}`, (event) => {
-          queueOutput(event.payload);
+        listen<TerminalChunk>(`ssh-data-${sessionId}`, (event) => {
+          receiveOutput(event.payload);
           const now = Date.now();
           if (now - lastActivityUpdateRef.current >= 1000) {
             lastActivityUpdateRef.current = now;
@@ -1059,12 +1093,7 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
       if (disposed) unlistenDataRef.current();
     };
 
-    // A disconnect still pending from this window means the terminal just
-    // unmounted and mounted again (React does this once in development):
-    // the session is live, so attach to it like a pop-out or docked tab.
-    const remounted = cancelScheduledDisconnect(sessionId);
     if (session?.type === 'ssh') {
-      const attachOnMount = consumePendingAttach(sessionId) || attachOnly || remounted;
       void setupListeners()
         .then(async () => {
           if (disposed) {
@@ -1073,21 +1102,27 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({
           }
           if (attachOnMount) {
             // Detach/dock reattach: the backend session is (still) live, so
-            // only the listeners are needed. If it dropped in between, fall
-            // back to the normal connect flow.
+            // the listeners and the replayed history are all that is needed.
+            // If it dropped in between, fall back to the normal connect flow.
             const connected = await invoke<boolean>('ssh_is_connected', { sessionId }).catch(
               () => false,
             );
             if (disposed) return;
             if (connected) {
+              const replay = await invoke<TerminalChunk>('ssh_terminal_replay', {
+                sessionId,
+              }).catch(() => undefined);
+              if (disposed) return;
               mirror('attached to live session');
+              releaseOutput(replay);
               updateStatus('connected');
               setOverlayArmed(true);
               isDisconnectedRef.current = false;
-              term.writeln(`\x1b[32m● ${t('terminal.attached')}\x1b[0m\r\n`);
               return;
             }
             mirror('attach target lost, falling back to connect');
+            releaseOutput();
+            writeBanner();
           }
           mirror('listeners ready, branching', canConnectDirectly(session) ? 'saved-c' : 'prompt');
           if (canConnectDirectly(session)) {

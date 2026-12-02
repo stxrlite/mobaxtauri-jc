@@ -1,4 +1,12 @@
 export const SSH_SESSION_STATE_EVENT = 'ssh-session-state';
+
+/** Shell output on `ssh-data-<sessionId>`, or a session's replay from
+ * `ssh_terminal_replay`. Numbers grow across all sessions, so an attaching
+ * terminal skips live chunks its replay already holds. */
+export interface TerminalChunk {
+  seq: number;
+  data: string;
+}
 export const DEFAULT_SSH_CONNECTION_TIMEOUT_SECONDS = 15;
 const MIN_SSH_CONNECTION_TIMEOUT_SECONDS = 5;
 const MAX_SSH_CONNECTION_TIMEOUT_SECONDS = 120;

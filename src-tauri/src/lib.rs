@@ -28,6 +28,7 @@ pub mod sftp_utils;
 pub mod side_channels;
 pub mod ssh;
 pub mod ssh_keys;
+pub mod terminal_replay;
 pub mod terminal_theme;
 pub mod transfers;
 pub mod ui_theme;
@@ -62,6 +63,8 @@ pub struct AppState {
     pub diagnostics: crate::diagnostics::DiagnosticsService,
     /// Which sessions may open channels besides their shell.
     pub side_channels: crate::side_channels::SideChannelPolicy,
+    /// Recent shell output, replayed when a terminal attaches to a session.
+    pub terminal_replay: crate::terminal_replay::TerminalReplay,
 }
 
 #[tauri::command]
@@ -620,6 +623,7 @@ async fn ssh_disconnect(
 ) -> Result<(), String> {
     let _ = auth_prompts.cancel(&session_id).await;
     state.side_channels.remove(&session_id);
+    state.terminal_replay.remove(&session_id);
     state.ssh_sessions.remove(&session_id).await;
     transfers.cancel_session(&session_id).await;
     forwards.remove_session(&session_id).await;
@@ -651,6 +655,15 @@ async fn ssh_is_connected(state: State<'_, AppState>, session_id: String) -> Res
         .connection_handle(&session_id)
         .await
         .is_ok())
+}
+
+/// Recent output of a live session, for a terminal that attaches to it.
+#[tauri::command]
+async fn ssh_terminal_replay(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<crate::terminal_replay::TerminalChunk, String> {
+    Ok(state.terminal_replay.snapshot(&session_id))
 }
 
 /// Open a standalone window that attaches to an already connected session.
@@ -1616,6 +1629,7 @@ pub fn run() {
             sftp_homes: Mutex::new(HashMap::new()),
             diagnostics: crate::diagnostics::DiagnosticsService::default(),
             side_channels: Default::default(),
+            terminal_replay: Default::default(),
         })
         .manage(PersistenceService::default())
         .manage(CredentialService::default())
@@ -1680,6 +1694,7 @@ pub fn run() {
             ssh_disconnect,
             ssh_is_connected,
             ssh_detach_window,
+            ssh_terminal_replay,
             ssh_diagnostics,
             ssh_resize,
             sftp_list_dir,
