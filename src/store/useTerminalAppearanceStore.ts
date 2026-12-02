@@ -8,6 +8,7 @@ import type {
 import {
   clampFontSize,
   clampLineHeight,
+  isTerminalAppearanceKey,
   loadCursorPreferences,
   loadFontPreferences,
   normalizeCursorPreferences,
@@ -27,6 +28,8 @@ interface TerminalAppearanceState {
   isLoadingThemes: boolean;
 
   fetchThemes: () => Promise<void>;
+  /** Re-read the saved settings, after another window changed them. */
+  reload: () => void;
   selectTheme: (themeId: string | null) => void;
   updateFontPreferences: (changes: Partial<TerminalFontPreferences>) => void;
   updateCursorPreferences: (changes: Partial<TerminalCursorPreferences>) => void;
@@ -51,6 +54,13 @@ export const useTerminalAppearanceStore = create<TerminalAppearanceState>((set, 
     }
   },
 
+  reload: () =>
+    set({
+      selectedThemeId: loadSelectedThemeId(),
+      fontPreferences: loadFontPreferences(),
+      cursorPreferences: loadCursorPreferences(),
+    }),
+
   selectTheme: (themeId) => {
     saveSelectedThemeId(themeId);
     set({ selectedThemeId: themeId });
@@ -74,3 +84,9 @@ export const useTerminalAppearanceStore = create<TerminalAppearanceState>((set, 
     set({ cursorPreferences: next });
   },
 }));
+
+// Pop-out windows share these settings with the main window; follow changes
+// made there so every terminal keeps the same theme, font, and cursor.
+window.addEventListener('storage', (event) => {
+  if (isTerminalAppearanceKey(event.key)) useTerminalAppearanceStore.getState().reload();
+});

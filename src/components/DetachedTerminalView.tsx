@@ -5,6 +5,7 @@ import { message } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { TerminalInstance } from './Terminal';
 import { useSessionStore, type SessionStatus } from '../store/useSessionStore';
+import { useTerminalAppearanceStore } from '../store/useTerminalAppearanceStore';
 import { useTranslation } from '../store/useLocaleStore';
 import type { TranslationKey } from '../i18n/en';
 import { popOutCloseChoice } from '../utils/popOutClose';
@@ -68,6 +69,12 @@ const DetachedTerminalView: React.FC<DetachedTerminalViewProps> = ({ sessionId }
     };
     useSessionStore.getState().loadSessions().then(rebuild, rebuild);
   }, [sessionId]);
+
+  // Theme colors come from the backend; without them the terminal falls back
+  // to the default palette instead of the one the main window shows.
+  useEffect(() => {
+    void useTerminalAppearanceStore.getState().fetchThemes();
+  }, []);
 
   useEffect(() => {
     if (!session) return;

@@ -96,4 +96,21 @@ describe('useTerminalAppearanceStore', () => {
     expect(useTerminalAppearanceStore.getState().themes).toHaveLength(1);
     expect(useTerminalAppearanceStore.getState().isLoadingThemes).toBe(false);
   });
+
+  it('follows theme and font changes saved by another window', () => {
+    localStorage.setItem('terminal-theme-id', 'nord');
+    localStorage.setItem('terminal-font-size', '18');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'terminal-theme-id' }));
+
+    const state = useTerminalAppearanceStore.getState();
+    expect(state.selectedThemeId).toBe('nord');
+    expect(state.fontPreferences.size).toBe(18);
+  });
+
+  it('ignores storage changes that are not terminal settings', () => {
+    localStorage.setItem('terminal-theme-id', 'nord');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }));
+
+    expect(useTerminalAppearanceStore.getState().selectedThemeId).toBeNull();
+  });
 });

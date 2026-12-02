@@ -21,6 +21,12 @@ const STORAGE_KEYS = {
   cursor: 'terminal-cursor',
 } as const;
 
+const STORED_KEYS: ReadonlySet<string> = new Set(Object.values(STORAGE_KEYS));
+
+/** Whether a `storage` event key holds a terminal appearance setting. */
+export const isTerminalAppearanceKey = (key: string | null): boolean =>
+  key !== null && STORED_KEYS.has(key);
+
 export const DEFAULT_CURSOR_PREFERENCES: TerminalCursorPreferences = {
   style: 'block',
   blink: true,
